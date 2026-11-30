@@ -8,6 +8,6 @@ reviews:
       - main
       - ^release-*$
     ignore_usernames:
-      - red-hat-konflux
+      - "red-hat-konflux[bot]"
 chat:
   auto_reply: true
