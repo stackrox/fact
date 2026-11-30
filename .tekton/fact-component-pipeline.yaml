@@ -309,8 +309,6 @@ spec:
       - $(tasks.build-containers.results.IMAGE_REF[*])
     - name: BUILDAH_FORMAT
       value: $(params.buildah-format)
-    - name: CONTEXTUALIZE_SBOM
-      value: false
     taskRef:
       params:
       - name: name
