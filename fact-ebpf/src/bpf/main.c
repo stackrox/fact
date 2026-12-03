@@ -8,6 +8,7 @@
 #include "maps.h"
 #include "events.h"
 #include "bound_path.h"
+#include "identity.h"
 
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_tracing.h>
@@ -711,5 +712,60 @@ FACT_BPF_PROG3(path_symlink, struct path*, dir, struct dentry*, dentry, const ch
 error:
   delete_d_instantiate_ctx();
   m->path_symlink.error++;
+  return 0;
+}
+
+// Identity seeding at exec. sched_process_exec fires once the exec has
+// fully completed: current is the thread-group leader (de_thread ran in
+// begin_new_exec) and current->mm is the new mm with finalised
+// env_start/env_end bounds. Only runtime-entry tasks are scraped (see
+// identity_runtime_entry): intra-container execs keep their marker, so
+// the colour is tamper-proof from inside the tree and children never
+// pay for a scan. When the environment carries the STACKROX_USER_*
+// variables a seed is minted (or reused) and stored in the leader's
+// task storage; without them any existing seed is kept, so trees stay
+// coloured across wrappers that strip the environment.
+SEC("tracepoint/sched/sched_process_exec")
+int BPF_PROG(trace_sched_process_exec) {
+  struct identity_scratch_t* s = get_identity_scratch();
+  if (s == NULL) {
+    return 0;
+  }
+  if (!identity_scan_env(s)) {
+    return 0;
+  }
+  __u64 seed = identity_mint_or_lookup(s);
+  if (seed == 0) {
+    return 0;
+  }
+  identity_set_seed(bpf_get_current_task_btf(), seed);
+  return 0;
+}
+
+// Identity propagation at fork. sched_process_fork fires at the end of
+// copy_process, after group_leader is assigned and with the child's task
+// storage freshly cleared. A CLONE_THREAD child shares the parent's
+// leader (and its storage), so only new processes — the child being its
+// own leader — copy the parent's leader seed down; unseeded trees carry
+// no storage at all. The leader-vs-child comparison happens between the
+// acquired (refcounted) leader and the trusted tracepoint argument, the
+// same pointer-comparison form process_fill_lineage verifies with.
+SEC("tp_btf/sched_process_fork")
+int BPF_PROG(trace_sched_process_fork, struct task_struct* parent, struct task_struct* child) {
+  struct task_struct* leader = bpf_task_acquire(child->group_leader);
+  if (leader == NULL) {
+    return 0;
+  }
+  bool new_process = leader == child;
+  bpf_task_release(leader);
+  if (!new_process) {
+    return 0;
+  }
+
+  __u64 seed = identity_seed_of(parent);
+  if (seed == 0) {
+    return 0;
+  }
+  identity_set_seed(child, seed);
   return 0;
 }

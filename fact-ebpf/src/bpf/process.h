@@ -4,6 +4,7 @@
 #include "vmlinux.h"
 
 #include "d_path.h"
+#include "identity.h"
 #include "maps.h"
 #include "types.h"
 
@@ -167,6 +168,8 @@ __always_inline static int64_t process_fill(process_t* p, bool use_bpf_d_path) {
   p->in_root_mount_ns = get_mount_ns() == host_mount_ns;
 
   process_fill_lineage(p, use_bpf_d_path);
+
+  p->identity_seed = identity_seed_of(task);
 
   return 0;
 }

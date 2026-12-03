@@ -154,6 +154,107 @@ __always_inline static struct metrics_t* get_metrics() {
   return bpf_map_lookup_elem(&metrics, &zero);
 }
 
+// Identity scan parameters: the environment block is read in windows of
+// IDENTITY_SCAN_WINDOW bytes, carrying the last IDENTITY_SCAN_CARRY
+// bytes of each window into the next so a variable prefix (up to
+// IDENTITY_PREFIX_MAX bytes, see identity.h) cannot straddle a boundary
+// unnoticed. The total scan is capped at 16 KiB.
+#define IDENTITY_SCAN_WINDOW 1024
+#define IDENTITY_SCAN_CARRY 18
+#define IDENTITY_SCAN_MAX_WINDOWS 16
+
+// Identity seed attached to a task, stored on the thread-group leader so
+// every thread of a process shares one seed. 0 means unseeded.
+struct {
+  __uint(type, BPF_MAP_TYPE_TASK_STORAGE);
+  __type(key, __u32);
+  __type(value, __u64);
+  __uint(max_entries, 0);
+  __uint(map_flags, BPF_F_NO_PREALLOC);
+} task_identity SEC(".maps");
+
+// Identity records are deduplicated by using the identity itself as the map
+// key: the kernel's jhash plus full memcmp gives exact-match lookups
+// with no BPF-side hashing. On a miss a monotonic seed is minted.
+struct {
+  __uint(type, BPF_MAP_TYPE_LRU_HASH);
+  __type(key, identity_t);
+  __type(value, __u64);
+  __uint(max_entries, 256);
+} identity_to_seed SEC(".maps");
+
+// Reverse direction, for userspace resolution of seeds into identities.
+struct {
+  __uint(type, BPF_MAP_TYPE_LRU_HASH);
+  __type(key, __u64);
+  __type(value, identity_t);
+  __uint(max_entries, 256);
+} seed_to_identity SEC(".maps");
+
+// Monotonic seed counter; the minted seed is the fetch-and-add result
+// plus one because 0 is reserved for "unseeded".
+struct {
+  __uint(type, BPF_MAP_TYPE_ARRAY);
+  __type(key, __u32);
+  __type(value, __u64);
+  __uint(max_entries, 1);
+} identity_counter SEC(".maps");
+
+// Scan state threaded through the bpf_loop callbacks in identity.h:
+// callbacks are verified once and run thousands of times, so state that
+// persists across bytes (and windows) must live here rather than on the
+// stack. The value fields are user addresses of each variable's value;
+// 0 means "not found".
+struct identity_scan_t {
+  unsigned long total;      // Combined carry+chunk length of the window.
+  unsigned long user_base;  // User address of the chunk's first byte.
+  unsigned long name_value; // User address of the STACKROX_USER_NAME value.
+  unsigned long uid_value;  // User address of the STACKROX_USER_UID value.
+  bool start_of_string;     // Next byte follows a NUL boundary.
+};
+
+// Round a byte count up to a multiple of 8 so whole u64 words can be
+// loaded from the window buffer; bytes past the carry+chunk data are
+// stale padding, skipped by the scan's per-byte bound checks.
+#define IDENTITY_SCAN_ROUND8(x) ((((x) + 7) / 8) * 8)
+
+// Longest variable prefix we match ("STACKROX_USER_NAME="). A window
+// boundary can never hide a prefix start because the last
+// IDENTITY_PREFIX_MAX - 1 bytes of each window are carried over into
+// the next. Defined here because the scratch struct pads its window by
+// the same amount: clang hoists &s->window[base] into a stack spill in
+// the byte loop's preheader whose range predates the room checks, and
+// the verifier cannot relate the reloaded pointer to them — the pad
+// makes the worst-case 19-byte memcmp at the last window byte stay
+// inside the map value regardless of register allocation.
+#define IDENTITY_PREFIX_MAX 19
+
+// Per-CPU scratch for building the identity record and scanning the
+// environment; the 512-byte BPF stack forbids these buffers on the
+// stack. The window buffer carries IDENTITY_SCAN_CARRY bytes of the
+// previous window in front of the current one, padded to whole words.
+struct identity_scratch_t {
+  identity_t identity;
+  struct identity_scan_t scan;
+  char window[IDENTITY_SCAN_ROUND8(IDENTITY_SCAN_WINDOW + IDENTITY_SCAN_CARRY)];
+  // memcmp safety pad, never read at runtime: the scan's room check
+  // returns before a memcmp whose prefix would cross total. See
+  // IDENTITY_PREFIX_MAX above.
+  char memcmp_pad[IDENTITY_PREFIX_MAX - 1];
+};
+
+struct {
+  __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
+  __type(key, __u32);
+  __type(value, struct identity_scratch_t);
+  __uint(max_entries, 1);
+} identity_scratch SEC(".maps");
+
+__always_inline static struct identity_scratch_t* get_identity_scratch() {
+  unsigned int zero = 0;
+  return bpf_map_lookup_elem(&identity_scratch, &zero);
+}
+
 uint64_t host_mount_ns;
 
 // clang-format on
