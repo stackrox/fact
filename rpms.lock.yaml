@@ -1355,13 +1355,13 @@ arches:
     name: pkgconf-pkg-config
     evr: 1.4.2-1.el8
     sourcerpm: pkgconf-1.4.2-1.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/os/Packages/p/platform-python-3.6.8-80.el8_10.aarch64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/os/Packages/p/platform-python-3.6.8-82.el8_10.aarch64.rpm
     repoid: rhel-8-for-aarch64-baseos-rpms
-    size: 90852
-    checksum: sha256:d11102c44e9b6f1dbc320a8df34f8e6265ba7a5660c580df7676590a4040cccd
+    size: 91164
+    checksum: sha256:68ace5351610c90f3cf915232af4817a1c8bd1a56180d7cddf69c1d9f8f25297
     name: platform-python
-    evr: 3.6.8-80.el8_10
-    sourcerpm: python3-3.6.8-80.el8_10.src.rpm
+    evr: 3.6.8-82.el8_10
+    sourcerpm: python3-3.6.8-82.el8_10.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/os/Packages/p/platform-python-pip-9.0.3-24.el8.noarch.rpm
     repoid: rhel-8-for-aarch64-baseos-rpms
     size: 1633024
@@ -1418,13 +1418,13 @@ arches:
     name: python3-audit
     evr: 3.1.2-1.el8_10.1
     sourcerpm: audit-3.1.2-1.el8_10.1.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/os/Packages/p/python3-libs-3.6.8-80.el8_10.aarch64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/os/Packages/p/python3-libs-3.6.8-82.el8_10.aarch64.rpm
     repoid: rhel-8-for-aarch64-baseos-rpms
-    size: 8121956
-    checksum: sha256:961199b1701081680351dc4af5c672e44723bfd142def17c835d138289e3bb41
+    size: 8121964
+    checksum: sha256:92a7a8878374e30561942832a8c6bcdc5149bbbfa2e3f77bcf7644a62ae72f5c
     name: python3-libs
-    evr: 3.6.8-80.el8_10
-    sourcerpm: python3-3.6.8-80.el8_10.src.rpm
+    evr: 3.6.8-82.el8_10
+    sourcerpm: python3-3.6.8-82.el8_10.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/os/Packages/p/python3-libselinux-2.9-11.el8_10.aarch64.rpm
     repoid: rhel-8-for-aarch64-baseos-rpms
     size: 277356
@@ -1644,10 +1644,10 @@ arches:
     sourcerpm: protobuf-3.5.0-17.el8_10.src.rpm
   source: []
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/appstream/os/repodata/adee0b2d56730c8a06e1be4dfe8a77b1acf50c757f56c833c8d014724522b446-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/appstream/os/repodata/e46852a39ac5021263b70fdba1019029de5507041181e3eafc98ddce987d4012-modules.yaml.gz
     repoid: rhel-8-for-aarch64-appstream-rpms
-    size: 879401
-    checksum: sha256:adee0b2d56730c8a06e1be4dfe8a77b1acf50c757f56c833c8d014724522b446
+    size: 879587
+    checksum: sha256:e46852a39ac5021263b70fdba1019029de5507041181e3eafc98ddce987d4012
 - arch: x86_64
   packages:
   - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/os/Packages/c/cargo-1.97.1-1.module+el8.10.0+24563+0f9d6730.x86_64.rpm
@@ -2987,13 +2987,13 @@ arches:
     name: pkgconf-pkg-config
     evr: 1.4.2-1.el8
     sourcerpm: pkgconf-1.4.2-1.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os/Packages/p/platform-python-3.6.8-80.el8_10.x86_64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os/Packages/p/platform-python-3.6.8-82.el8_10.x86_64.rpm
     repoid: rhel-8-for-x86_64-baseos-rpms
-    size: 90792
-    checksum: sha256:de7d49acada82e1af89a29ad2673ce06eabf088c04fe606d2ef7226386390abc
+    size: 91108
+    checksum: sha256:b340641e8d8bebbb1716e531386bed559e9db7f9c55bb4b7fbc983d7274c66bb
     name: platform-python
-    evr: 3.6.8-80.el8_10
-    sourcerpm: python3-3.6.8-80.el8_10.src.rpm
+    evr: 3.6.8-82.el8_10
+    sourcerpm: python3-3.6.8-82.el8_10.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os/Packages/p/platform-python-pip-9.0.3-24.el8.noarch.rpm
     repoid: rhel-8-for-x86_64-baseos-rpms
     size: 1633024
@@ -3050,13 +3050,13 @@ arches:
     name: python3-audit
     evr: 3.1.2-1.el8_10.1
     sourcerpm: audit-3.1.2-1.el8_10.1.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os/Packages/p/python3-libs-3.6.8-80.el8_10.x86_64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os/Packages/p/python3-libs-3.6.8-82.el8_10.x86_64.rpm
     repoid: rhel-8-for-x86_64-baseos-rpms
-    size: 8257356
-    checksum: sha256:0ce4fab4bdb40e5e1ff6d0b75baff1109b65889e95e947094c3dc9d21b390c01
+    size: 8260100
+    checksum: sha256:2760da54426ffd672592b499945a608cc36b7e356d7e3771a1aef359e1672e09
     name: python3-libs
-    evr: 3.6.8-80.el8_10
-    sourcerpm: python3-3.6.8-80.el8_10.src.rpm
+    evr: 3.6.8-82.el8_10
+    sourcerpm: python3-3.6.8-82.el8_10.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os/Packages/p/python3-libselinux-2.9-11.el8_10.x86_64.rpm
     repoid: rhel-8-for-x86_64-baseos-rpms
     size: 289412
@@ -3276,7 +3276,7 @@ arches:
     sourcerpm: protobuf-3.5.0-17.el8_10.src.rpm
   source: []
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/os/repodata/175f3e24ed9baa0162f3cae5c8f756908890df07c0f27d953ce60fea37f64f9a-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/os/repodata/ca69e6c212117842896d622308213c8f78aaad1fe521edff2e0283d5a7bc8f8e-modules.yaml.gz
     repoid: rhel-8-for-x86_64-appstream-rpms
-    size: 902709
-    checksum: sha256:175f3e24ed9baa0162f3cae5c8f756908890df07c0f27d953ce60fea37f64f9a
+    size: 903243
+    checksum: sha256:ca69e6c212117842896d622308213c8f78aaad1fe521edff2e0283d5a7bc8f8e
