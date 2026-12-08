@@ -181,6 +181,8 @@ impl<'de> Deserialize<'de> for inode_key_t {
 
 unsafe impl Pod for inode_key_t {}
 
+unsafe impl Pod for identity_t {}
+
 impl Default for monitored_t {
     fn default() -> Self {
         monitored_t::NOT_MONITORED

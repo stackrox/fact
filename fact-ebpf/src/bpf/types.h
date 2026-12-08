@@ -26,6 +26,18 @@ typedef struct lineage_t {
   char exe_path[PATH_MAX];
 } lineage_t;
 
+// Sizes for the exec-time identity scrape of the STACKROX_USER_*
+// environment variables. Usernames (EKS STS ARNs, OIDC issuer subjects)
+// run 60-100+ characters; the uid is a free-form string that may be empty
+// (impersonation without Impersonate-Uid, anonymous).
+#define IDENTITY_USERNAME_MAX 128
+#define IDENTITY_UID_MAX 128
+
+typedef struct identity_t {
+  char username[IDENTITY_USERNAME_MAX];
+  char uid[IDENTITY_UID_MAX];
+} identity_t;
+
 typedef struct process_t {
   char comm[TASK_COMM_LEN];
   char args[4096];
@@ -38,6 +50,9 @@ typedef struct process_t {
   unsigned int pid;
   lineage_t lineage[LINEAGE_MAX];
   unsigned int lineage_len;
+  // Identity seed colouring this task's tree, minted from the
+  // STACKROX_USER_* environment at the tree root's exec. 0 = unseeded.
+  unsigned long identity_seed;
   char in_root_mount_ns;
 } process_t;
 

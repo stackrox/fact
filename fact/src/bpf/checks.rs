@@ -10,6 +10,10 @@ pub(super) struct Checks {
 impl Checks {
     pub(super) fn new(btf: &Btf) -> anyhow::Result<Self> {
         let mut obj = aya::EbpfLoader::new()
+            // checks.c includes maps.h (via bound_path.h), so checks.o
+            // defines every map including the kernel-side-only
+            // BPF_MAP_TYPE_TASK_STORAGE, which aya has no typed API for.
+            .allow_unsupported_maps()
             .load(fact_ebpf::CHECKS_OBJ)
             .context("Failed to load checks.o")?;
 
