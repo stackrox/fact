@@ -4,7 +4,7 @@ use anyhow::{Context, bail};
 use aya::{
     Btf, Ebpf,
     maps::{HashMap, LpmTrie, MapData, PerCpuArray, RingBuf},
-    programs::{Program, lsm::LsmLink},
+    programs::{Program, lsm::LsmLink, tp_btf::BtfTracePointLink},
 };
 use checks::Checks;
 use libc::c_char;
@@ -37,7 +37,7 @@ pub struct Bpf {
     paths_config: watch::Receiver<PathsConfig>,
     paths_lpm_map: LpmTrie<MapData, [c_char; LPM_SIZE_MAX as usize], c_char>,
 
-    links: Vec<LsmLink>,
+    links: Vec<ProgLink>,
 
     running: watch::Receiver<bool>,
     metrics: EventCounter,
@@ -227,6 +227,7 @@ impl Bpf {
 
             match prog {
                 Program::Lsm(prog) => prog.load(hook, btf)?,
+                Program::BtfTracePoint(prog) => prog.load(hook, btf)?,
                 u => unimplemented!("{u:?}"),
             };
         }
@@ -234,13 +235,18 @@ impl Bpf {
     }
 
     /// Attaches the supplied BPF program if it is loaded into the kernel.
-    fn attach_prog(prog: &mut Program) -> Result<LsmLink, BpfAttachError> {
+    fn attach_prog(prog: &mut Program) -> Result<ProgLink, BpfAttachError> {
         match prog {
             Program::Lsm(prog) if prog.fd().is_ok() => {
                 let link_id = prog.attach()?;
-                Ok(prog.take_link(link_id)?)
+                Ok(ProgLink::Lsm(prog.take_link(link_id)?))
             }
             Program::Lsm(_) => Err(BpfAttachError::NotLoaded),
+            Program::BtfTracePoint(prog) if prog.fd().is_ok() => {
+                let link_id = prog.attach()?;
+                Ok(ProgLink::BtfTracePoint(prog.take_link(link_id)?))
+            }
+            Program::BtfTracePoint(_) => Err(BpfAttachError::NotLoaded),
             u => unimplemented!("{u:?}"),
         }
     }
@@ -357,6 +363,16 @@ impl Bpf {
             Ok(())
         });
     }
+}
+
+/// An owned link to an attached BPF program. aya's `Link` trait is not
+/// object-safe, so heterogeneous links are stored in an enum.
+///
+/// Dropping an owned link detaches it; the payloads are never read.
+#[allow(dead_code)]
+enum ProgLink {
+    Lsm(LsmLink),
+    BtfTracePoint(BtfTracePointLink),
 }
 
 #[derive(thiserror::Error, Debug)]
