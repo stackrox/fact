@@ -5,6 +5,12 @@ use std::{
     process::Command,
 };
 
+fn user_correlation_define() -> Option<&'static str> {
+    env::var("CARGO_FEATURE_USER_CORRELATION")
+        .is_ok()
+        .then_some("-DFACT_USER_CORRELATION")
+}
+
 fn compile_bpf(out_dir: &Path) -> anyhow::Result<()> {
     let target_arch = format!("-D__TARGET_ARCH_{}", env::var("CARGO_CFG_TARGET_ARCH")?);
     let base_args = [
@@ -17,6 +23,7 @@ fn compile_bpf(out_dir: &Path) -> anyhow::Result<()> {
         "-Werror",
         &target_arch,
     ];
+    let extra_arg = user_correlation_define();
 
     for name in ["main", "checks"] {
         let obj = match out_dir
@@ -30,6 +37,7 @@ fn compile_bpf(out_dir: &Path) -> anyhow::Result<()> {
 
         match Command::new("clang")
             .args(base_args)
+            .args(extra_arg)
             .arg(format!("src/bpf/{name}.c"))
             .args(["-o", &obj])
             .status()
@@ -46,16 +54,18 @@ fn compile_bpf(out_dir: &Path) -> anyhow::Result<()> {
 }
 
 fn generate_bindings(out_dir: &Path) -> anyhow::Result<()> {
-    let bindings = bindgen::Builder::default()
+    let mut builder = bindgen::Builder::default()
         .header("src/bpf/types.h")
         .derive_default(true)
         .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()))
         .default_enum_style(bindgen::EnumVariation::NewType {
             is_bitfield: false,
             is_global: false,
-        })
-        .generate()
-        .context("Failed to generate bindings")?;
+        });
+    if let Some(arg) = user_correlation_define() {
+        builder = builder.clang_arg(arg);
+    }
+    let bindings = builder.generate().context("Failed to generate bindings")?;
     bindings
         .write_to_file(out_dir.join("bindings.rs"))
         .context("Failed to write bindings")

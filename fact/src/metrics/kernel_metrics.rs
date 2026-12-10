@@ -8,15 +8,19 @@ use crate::metrics::MetricEvents;
 use super::EventCounter;
 
 macro_rules! define_kernel_metrics {
-    ($($hook:ident),+ $(,)?) => {
+    ($($(#[$meta:meta])? $hook:ident),+ $(,)?) => {
         pub struct KernelMetrics {
-            $($hook: EventCounter,)+
+            $(
+                $(#[$meta])?
+                $hook: EventCounter,
+            )+
             map: PerCpuArray<MapData, metrics_t>,
         }
 
         impl KernelMetrics {
             pub fn new(kernel_metrics: PerCpuArray<MapData, metrics_t>) -> Self {
                 $(
+                    $(#[$meta])?
                     let $hook = EventCounter::new(
                         concat!("kernel_", stringify!($hook), "_events"),
                         concat!("Events processed by the ", stringify!($hook), " LSM hook"),
@@ -25,13 +29,19 @@ macro_rules! define_kernel_metrics {
                 )+
 
                 KernelMetrics {
-                    $($hook,)+
+                    $(
+                        $(#[$meta])?
+                        $hook,
+                    )+
                     map: kernel_metrics,
                 }
             }
 
             pub fn register(&self, reg: &mut Registry) {
-                $(self.$hook.register(reg);)+
+                $(
+                    $(#[$meta])?
+                    self.$hook.register(reg);
+                )+
             }
 
             pub fn collect(&self) -> anyhow::Result<()> {
@@ -41,7 +51,10 @@ macro_rules! define_kernel_metrics {
                     .iter()
                     .fold(metrics_t::default(), |acc, x| acc.accumulate(x));
 
-                $(Self::refresh_labels(&self.$hook, &metrics.$hook);)+
+                $(
+                    $(#[$meta])?
+                    Self::refresh_labels(&self.$hook, &metrics.$hook);
+                )+
 
                 Ok(())
             }
@@ -75,4 +88,8 @@ define_kernel_metrics!(
     sb_umount,
     move_mount,
     path_symlink,
+    #[cfg(feature = "user-correlation")]
+    identity,
+    #[cfg(feature = "user-correlation")]
+    identity_fork,
 );

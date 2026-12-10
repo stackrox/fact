@@ -101,6 +101,7 @@ impl Bpf {
         // Include the BPF object as raw bytes at compile-time and load it
         // at runtime.
         aya::EbpfLoader::new()
+            .allow_unsupported_maps()
             .override_global("host_mount_ns", &host_info::get_host_mount_ns(), true)
             .override_global(
                 "path_hooks_support_bpf_d_path",
@@ -582,5 +583,161 @@ mod bpf_tests {
 
             assert_eq!(res, expected, "input: {programs:#?}");
         }
+    }
+
+    // Helpers for cgroup-gated identity tests — extract so the test reads
+    // as setup → exec → wait → assert, not as a wall of plumbing.
+    #[cfg(feature = "user-correlation")]
+    struct EntryCgroup(PathBuf);
+    #[cfg(feature = "user-correlation")]
+    impl EntryCgroup {
+        fn new(tag: &str) -> Option<Self> {
+            if !PathBuf::from("/sys/fs/cgroup/cgroup.controllers").exists() {
+                eprintln!("skip: cgroup v2 not available");
+                return None;
+            }
+            let dir = PathBuf::from(format!(
+                "/sys/fs/cgroup/fact_identity_test_{}_{}",
+                std::process::id(),
+                tag
+            ));
+            std::fs::create_dir(&dir).expect("create cgroup (need cgroup v2 + root)");
+            Some(Self(dir))
+        }
+        fn spawn(&self, mut cmd: std::process::Command) -> std::process::Child {
+            use std::os::unix::process::CommandExt;
+            let procs = self.0.join("cgroup.procs");
+            let procs_file = std::fs::OpenOptions::new()
+                .write(true)
+                .open(&procs)
+                .expect("open cgroup.procs (need cgroup v2 + root)");
+            use std::os::unix::io::AsRawFd;
+            let fd = procs_file.as_raw_fd();
+            unsafe {
+                cmd.pre_exec(move || {
+                    // Async-signal-safe: format PID into stack buffer and
+                    // write via the already-open fd. No allocation.
+                    let pid = libc::getpid() as u32;
+                    let mut buf = [0u8; 16];
+                    let mut tmp = pid;
+                    let len = if tmp == 0 {
+                        buf[0] = b'0';
+                        1
+                    } else {
+                        let mut rev = [0u8; 16];
+                        let mut rev_len = 0usize;
+                        while tmp > 0 {
+                            rev[rev_len] = b'0' + (tmp % 10) as u8;
+                            tmp /= 10;
+                            rev_len += 1;
+                        }
+                        for i in 0..rev_len {
+                            buf[i] = rev[rev_len - 1 - i];
+                        }
+                        rev_len
+                    };
+                    let ret = libc::write(fd, buf.as_ptr() as *const libc::c_void, len);
+                    if ret < 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    Ok(())
+                });
+            }
+            let child = cmd.spawn().unwrap();
+            drop(procs_file);
+            child
+        }
+    }
+    #[cfg(feature = "user-correlation")]
+    impl Drop for EntryCgroup {
+        fn drop(&mut self) {
+            let _ = std::fs::write(self.0.join("cgroup.kill"), "1");
+            let _ = std::fs::remove_dir(&self.0);
+        }
+    }
+
+    #[cfg(feature = "user-correlation")]
+    fn wait_for_seeded_event(
+        rb: &mut aya::maps::RingBuf<aya::maps::MapData>,
+        pid: u32,
+        file: &str,
+    ) -> fact_ebpf::event_t {
+        use std::{
+            ffi::CStr,
+            time::{Duration, Instant},
+        };
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            while let Some(rec) = rb.next() {
+                let ev: &fact_ebpf::event_t = unsafe { &*(rec.as_ptr() as *const _) };
+                let name = unsafe { CStr::from_ptr(ev.filename.as_ptr()) }
+                    .to_string_lossy()
+                    .into_owned();
+                if ev.process.pid == pid && name == file {
+                    return *ev;
+                }
+            }
+            if Instant::now() >= deadline {
+                panic!("timed out waiting for seeded event for pid {pid} file {file}");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    #[cfg(feature = "user-correlation")]
+    fn test_identity_runtime_entry_exec() {
+        use std::{ffi::CStr, process::Command};
+
+        use aya::maps::RingBuf;
+
+        // Set up a private monitored dir so we only see our own events.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().canonicalize().unwrap();
+        let mut config = FactConfig::default();
+        config.set_paths(&[PathBuf::from(format!("{}/**/*", path.display()))]);
+        let bpf_config = config.bpf.clone();
+        let reloader = Reloader::from(config);
+        let metrics = Metrics::new();
+        let (_run_tx, run_rx) = watch::channel(true);
+        let (mut bpf, _rx) = Bpf::new(
+            reloader.paths(),
+            &bpf_config,
+            run_rx,
+            metrics.bpf_worker.clone(),
+        )
+        .unwrap();
+
+        let mut rb: RingBuf<MapData> = bpf.take_ringbuffer().unwrap();
+
+        let Some(cgroup) = EntryCgroup::new("seeding") else {
+            return;
+        };
+        let file = format!("{}/seeded", path.display());
+
+        let mut cmd = Command::new("touch");
+        cmd.arg(&file)
+            .env("STACKROX_USER_NAME", "seeding-user")
+            .env("STACKROX_USER_UID", "seeding-uid");
+        let mut child = cgroup.spawn(cmd);
+
+        let event = wait_for_seeded_event(&mut rb, child.id(), &file);
+
+        let st = child.wait().unwrap();
+        assert!(st.success());
+
+        let username =
+            unsafe {
+                CStr::from_ptr(
+                    event.process.identity.username.as_ptr() as *const ::std::os::raw::c_char
+                )
+            }
+            .to_string_lossy();
+        let uid = unsafe {
+            CStr::from_ptr(event.process.identity.uid.as_ptr() as *const ::std::os::raw::c_char)
+        }
+        .to_string_lossy();
+        assert_eq!(username, "seeding-user");
+        assert_eq!(uid, "seeding-uid");
     }
 }

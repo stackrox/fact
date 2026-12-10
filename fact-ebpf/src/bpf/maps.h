@@ -6,6 +6,7 @@
 #include "vmlinux.h"
 
 #include <bpf/bpf_helpers.h>
+#include <bpf/bpf_core_read.h>
 
 /**
  * Helper struct with buffers for various operations
@@ -152,6 +153,16 @@ struct {
 __always_inline static struct metrics_t* get_metrics() {
   unsigned int zero = 0;
   return bpf_map_lookup_elem(&metrics, &zero);
+}
+
+// Returns the task's memory cgroup, or NULL if the controller is
+// disabled or unreadable. Pointers are compared as scalars only,
+// never passed to kfuncs. Shared by process.h and identity.h.
+__always_inline static struct cgroup* task_memory_cgroup(struct task_struct* task) {
+  if (!bpf_core_enum_value_exists(enum cgroup_subsys_id, memory_cgrp_id)) {
+    return NULL;
+  }
+  return BPF_CORE_READ(task, cgroups, subsys[memory_cgrp_id], cgroup);
 }
 
 uint64_t host_mount_ns;

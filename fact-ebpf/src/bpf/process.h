@@ -6,22 +6,18 @@
 #include "d_path.h"
 #include "maps.h"
 #include "types.h"
+#include "identity.h"
 
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_core_read.h>
 // clang-format on
 
 __always_inline static const char* get_memory_cgroup(struct helper_t* helper) {
-  if (!bpf_core_enum_value_exists(enum cgroup_subsys_id, memory_cgrp_id)) {
+  struct cgroup* cgroup = task_memory_cgroup((struct task_struct*)bpf_get_current_task());
+  if (cgroup == NULL) {
     return NULL;
   }
-
-  struct task_struct* task = (struct task_struct*)bpf_get_current_task();
-
-  // We're guessing which cgroup controllers are enabled for this task. The
-  // assumption is that memory controller is present more often than
-  // cpu & cpuacct.
-  struct kernfs_node* kn = BPF_CORE_READ(task, cgroups, subsys[memory_cgrp_id], cgroup, kn);
+  struct kernfs_node* kn = BPF_CORE_READ(cgroup, kn);
   if (kn == NULL) {
     return NULL;
   }
@@ -165,6 +161,10 @@ __always_inline static int64_t process_fill(process_t* p, bool use_bpf_d_path) {
   }
 
   p->in_root_mount_ns = get_mount_ns() == host_mount_ns;
+
+#ifdef FACT_USER_CORRELATION
+  identity_fill(p);
+#endif
 
   process_fill_lineage(p, use_bpf_d_path);
 
