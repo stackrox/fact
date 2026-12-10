@@ -241,12 +241,11 @@ impl Bpf {
                 let link_id = prog.attach()?;
                 Ok(ProgLink::Lsm(prog.take_link(link_id)?))
             }
-            Program::Lsm(_) => Err(BpfAttachError::NotLoaded),
             Program::BtfTracePoint(prog) if prog.fd().is_ok() => {
                 let link_id = prog.attach()?;
                 Ok(ProgLink::BtfTracePoint(prog.take_link(link_id)?))
             }
-            Program::BtfTracePoint(_) => Err(BpfAttachError::NotLoaded),
+            Program::Lsm(_) | Program::BtfTracePoint(_) => Err(BpfAttachError::NotLoaded),
             u => unimplemented!("{u:?}"),
         }
     }
@@ -368,7 +367,7 @@ impl Bpf {
 /// An owned link to an attached BPF program. aya's `Link` trait is not
 /// object-safe, so heterogeneous links are stored in an enum.
 ///
-/// Dropping an owned link detaches it; the payloads are never read.
+/// Dropping an owned link detaches it.
 #[allow(dead_code)]
 enum ProgLink {
     Lsm(LsmLink),
