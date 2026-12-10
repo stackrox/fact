@@ -6,6 +6,8 @@ possible include a PR number for easier tracking.
 
 ## Next
 
+* ROX-40263: support BtfTracePoint programs in the BPF loader
+
 ## 0.4.0
 
 * ROX-33222: handle multiple hardlinks with inode reference counting (#1468)
