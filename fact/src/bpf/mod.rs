@@ -101,6 +101,7 @@ impl Bpf {
         // Include the BPF object as raw bytes at compile-time and load it
         // at runtime.
         aya::EbpfLoader::new()
+            .allow_unsupported_maps()
             .override_global("host_mount_ns", &host_info::get_host_mount_ns(), true)
             .override_global(
                 "path_hooks_support_bpf_d_path",
