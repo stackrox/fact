@@ -34,7 +34,7 @@ prost = { workspace = true }
 prost-types = { workspace = true }
 rand = { version = "=0.10.4", default-features = false, features = ["thread_rng"] }
 serde = { workspace = true }
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 shlex = "=2.0.1"
 thiserror = { version = "=2.0.21" }
 uuid = { version = "=1.29.3", features = ["v4"] }
