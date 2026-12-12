@@ -16,7 +16,7 @@ aya = { version = "=0.14.0", default-features = false }
 libc = { version = "=0.2.191", default-features = false }
 prost = "=0.14.6"
 prost-types = "=0.14.6"
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 tokio = { version = "=1.54.1", default-features = false, features = [
     "fs",
     "macros",
