@@ -5,12 +5,6 @@ use std::{
     process::Command,
 };
 
-fn user_correlation_define() -> Option<&'static str> {
-    env::var("CARGO_FEATURE_USER_CORRELATION")
-        .is_ok()
-        .then_some("-DFACT_USER_CORRELATION")
-}
-
 fn compile_bpf(out_dir: &Path) -> anyhow::Result<()> {
     let target_arch = format!("-D__TARGET_ARCH_{}", env::var("CARGO_CFG_TARGET_ARCH")?);
     let base_args = [
@@ -23,7 +17,6 @@ fn compile_bpf(out_dir: &Path) -> anyhow::Result<()> {
         "-Werror",
         &target_arch,
     ];
-    let extra_arg = user_correlation_define();
 
     for name in ["main", "checks"] {
         let obj = match out_dir
@@ -35,9 +28,11 @@ fn compile_bpf(out_dir: &Path) -> anyhow::Result<()> {
             Err(os_string) => anyhow::bail!("Failed to convert path to string {:?}", os_string),
         };
 
-        match Command::new("clang")
-            .args(base_args)
-            .args(extra_arg)
+        let mut cmd = Command::new("clang");
+        cmd.args(base_args);
+        #[cfg(feature = "user-correlation")]
+        cmd.arg("-DFACT_USER_CORRELATION");
+        match cmd
             .arg(format!("src/bpf/{name}.c"))
             .args(["-o", &obj])
             .status()
@@ -54,7 +49,7 @@ fn compile_bpf(out_dir: &Path) -> anyhow::Result<()> {
 }
 
 fn generate_bindings(out_dir: &Path) -> anyhow::Result<()> {
-    let mut builder = bindgen::Builder::default()
+    let builder = bindgen::Builder::default()
         .header("src/bpf/types.h")
         .derive_default(true)
         .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()))
@@ -62,9 +57,8 @@ fn generate_bindings(out_dir: &Path) -> anyhow::Result<()> {
             is_bitfield: false,
             is_global: false,
         });
-    if let Some(arg) = user_correlation_define() {
-        builder = builder.clang_arg(arg);
-    }
+    #[cfg(feature = "user-correlation")]
+    let builder = builder.clang_arg("-DFACT_USER_CORRELATION");
     let bindings = builder.generate().context("Failed to generate bindings")?;
     bindings
         .write_to_file(out_dir.join("bindings.rs"))

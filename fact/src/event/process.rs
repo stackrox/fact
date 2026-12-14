@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::host_info;
 
-use super::{sanitize_d_path, slice_to_string};
+use super::{sanitize_d_path, slice_to_string, slice_to_string_lossy};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Lineage {
@@ -68,7 +68,6 @@ pub struct Process {
     pid: u32,
     in_root_mount_ns: bool,
     lineage: Vec<Lineage>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     k8s_uid: Option<String>,
 }
 
@@ -147,16 +146,6 @@ impl PartialEq for Process {
     }
 }
 
-fn cstr_array_to_option(s: &[std::os::raw::c_char]) -> Option<String> {
-    let cstr = unsafe { CStr::from_ptr(s.as_ptr()) };
-    let s = cstr.to_string_lossy();
-    if s.is_empty() {
-        None
-    } else {
-        Some(s.into_owned())
-    }
-}
-
 impl TryFrom<process_t> for Process {
     type Error = anyhow::Error;
 
@@ -187,8 +176,8 @@ impl TryFrom<process_t> for Process {
         }
 
         let (username, k8s_uid) = if cfg!(feature = "user-correlation") {
-            let kernel_username = cstr_array_to_option(&value.identity.username);
-            let kernel_uid = cstr_array_to_option(&value.identity.uid);
+            let kernel_username = slice_to_string_lossy(&value.identity.username);
+            let kernel_uid = slice_to_string_lossy(&value.identity.uid).map(|s| s.into_owned());
             if kernel_username.is_some() {
                 log::debug!(
                     "kernel identity for pid {}: username={:?} uid={:?}",
@@ -197,8 +186,9 @@ impl TryFrom<process_t> for Process {
                     kernel_uid
                 );
             }
-            let username =
-                kernel_username.unwrap_or_else(|| host_info::get_username(value.uid).to_owned());
+            let username = kernel_username
+                .map(|s| s.into_owned())
+                .unwrap_or_else(|| host_info::get_username(value.uid).to_owned());
             (username, kernel_uid)
         } else {
             (host_info::get_username(value.uid).to_owned(), None)
