@@ -13,6 +13,13 @@
 #define PATH_MAX 4096
 #define TASK_COMM_LEN 16
 
+#define CLAMP_MAX(var, max) \
+  do {                      \
+    if ((var) > (max)) {    \
+      (var) = (max);        \
+    }                       \
+  } while (0)
+
 #define LINEAGE_MAX 2
 
 // Matches Linux kernel XATTR_NAME_MAX (255) + null terminator.

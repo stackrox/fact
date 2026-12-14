@@ -193,6 +193,8 @@ static __always_inline __u32 manual_strnlen(const char* s, __u32 max) {
 
 // strnlen in the page buffer — bpf_strnlen if present.
 static __always_inline __u32 identity_strnlen(const char* page_off, __u32 remaining) {
+  // clamp bounds for verifier
+  CLAMP_MAX(remaining, IDENTITY_PAGE_SIZE);
   __u32 len;
   if (bpf_ksym_exists(bpf_strnlen)) {
     int res = bpf_strnlen(page_off, remaining);
@@ -215,6 +217,9 @@ static __always_inline __u32 identity_strnlen(const char* page_off, __u32 remain
 // Prefix match at `off`; handles page-straddling via probe_read.
 static __always_inline bool identity_try_match(struct identity_scratch_t* s, __u32 off, const char* prefix, __u32 prefix_len, unsigned long* out_value) {
   struct identity_scan_t* scan = &s->scan;
+  if (prefix_len > IDENTITY_PAGE_SIZE || off > IDENTITY_PAGE_SIZE - prefix_len) {
+    return false;
+  }
   if (off + prefix_len <= scan->scan_len) {
     if (bpf_strncmp(&s->page[off], prefix_len, prefix) == 0) {
       unsigned long val_addr = scan->page_base + off + prefix_len;
@@ -254,7 +259,13 @@ static long identity_scan_string(__u32 idx, void* _ctx) {
     return 1;
   }
   __u32 off = scan->off;
-  __u32 remaining = scan->scan_len - off;
+  __u32 scan_len = scan->scan_len;
+  // clamp bounds for verifier
+  CLAMP_MAX(scan_len, IDENTITY_PAGE_SIZE);
+  if (off >= scan_len) {
+    return 1;
+  }
+  __u32 remaining = scan_len - off;
 
   if (scan->at_string_start) {
     if (!scan->name_value) {

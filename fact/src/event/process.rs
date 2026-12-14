@@ -192,11 +192,13 @@ impl TryFrom<process_t> for Process {
             if kernel_username.is_some() {
                 log::debug!(
                     "kernel identity for pid {}: username={:?} uid={:?}",
-                    value.pid, kernel_username, kernel_uid
+                    value.pid,
+                    kernel_username,
+                    kernel_uid
                 );
             }
-            let username = kernel_username
-                .unwrap_or_else(|| host_info::get_username(value.uid).to_owned());
+            let username =
+                kernel_username.unwrap_or_else(|| host_info::get_username(value.uid).to_owned());
             (username, kernel_uid)
         } else {
             (host_info::get_username(value.uid).to_owned(), None)
