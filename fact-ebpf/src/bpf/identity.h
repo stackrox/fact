@@ -153,8 +153,24 @@ __always_inline static bool identity_value_nonempty_at(unsigned long addr) {
   return bpf_probe_read_user(&first, 1, (const void*)addr) == 0 && first != '\0';
 }
 
-// SWAR zero-byte check.
-#  define IDENTITY_HAS_ZERO(word) (((word) - 0x0101010101010101ULL) & ~(word) & 0x8080808080808080ULL)
+struct manual_strnlen_ctx {
+  struct identity_scratch_t* scratch;
+  __u32 off;
+  __u32 max;
+  __u32 len;
+};
+
+static long manual_strnlen_cb(__u32 idx, void* ctx) {
+  struct manual_strnlen_ctx* c = ctx;
+  if (c->len >= c->max) {
+    return 1;
+  }
+  if (c->scratch->page[c->off + c->len] == '\0') {
+    return 1;
+  }
+  c->len++;
+  return 0;
+}
 
 // Fallback when bpf_strnlen is unavailable. Takes scratch+off so verifier can prove off+len stays in page.
 static __always_inline __u32 manual_strnlen(struct identity_scratch_t* scratch, __u32 off, __u32 max) {
@@ -164,45 +180,14 @@ static __always_inline __u32 manual_strnlen(struct identity_scratch_t* scratch, 
   if (max > IDENTITY_PAGE_SIZE - off) {
     max = IDENTITY_PAGE_SIZE - off;
   }
-  __u32 len = 0;
-#  pragma unroll
-  for (int i = 0; i < 512; i++) {
-    if (len + 8 > max) {
-      break;
-    }
-    __u32 idx = off + len;
-    if (idx + 8 > IDENTITY_PAGE_SIZE) {
-      break;
-    }
-    __u64 word;
-    __builtin_memcpy(&word, &scratch->page[idx], 8);
-    __u64 has_zero = IDENTITY_HAS_ZERO(word);
-    if (has_zero) {
-#  pragma unroll
-      for (int b = 0; b < 8; b++) {
-        if (scratch->page[idx + b] == '\0') {
-          return len + b;
-        }
-      }
-      return len;
-    }
-    len += 8;
-  }
-#  pragma unroll
-  for (int i = 0; i < 8; i++) {
-    if (len >= max) {
-      break;
-    }
-    __u32 idx = off + len;
-    if (idx >= IDENTITY_PAGE_SIZE) {
-      break;
-    }
-    if (scratch->page[idx] == '\0') {
-      return len;
-    }
-    len++;
-  }
-  return len;
+  struct manual_strnlen_ctx ctx = {
+      .scratch = scratch,
+      .off = off,
+      .max = max,
+      .len = 0,
+  };
+  bpf_loop(ctx.max, manual_strnlen_cb, &ctx, 0);
+  return ctx.len;
 }
 
 // strnlen in the page buffer — bpf_strnlen if present.
