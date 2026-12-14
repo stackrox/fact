@@ -156,21 +156,31 @@ __always_inline static bool identity_value_nonempty_at(unsigned long addr) {
 // SWAR zero-byte check.
 #  define IDENTITY_HAS_ZERO(word) (((word) - 0x0101010101010101ULL) & ~(word) & 0x8080808080808080ULL)
 
-// Fallback when bpf_strnlen is unavailable.
-static __always_inline __u32 manual_strnlen(const char* s, __u32 max) {
+// Fallback when bpf_strnlen is unavailable. Takes scratch+off so verifier can prove off+len stays in page.
+static __always_inline __u32 manual_strnlen(struct identity_scratch_t* scratch, __u32 off, __u32 max) {
+  if (off >= IDENTITY_PAGE_SIZE) {
+    return 0;
+  }
+  if (max > IDENTITY_PAGE_SIZE - off) {
+    max = IDENTITY_PAGE_SIZE - off;
+  }
   __u32 len = 0;
 #  pragma unroll
   for (int i = 0; i < 512; i++) {
     if (len + 8 > max) {
       break;
     }
+    __u32 idx = off + len;
+    if (idx + 8 > IDENTITY_PAGE_SIZE) {
+      break;
+    }
     __u64 word;
-    __builtin_memcpy(&word, s + len, 8);
+    __builtin_memcpy(&word, &scratch->page[idx], 8);
     __u64 has_zero = IDENTITY_HAS_ZERO(word);
     if (has_zero) {
 #  pragma unroll
       for (int b = 0; b < 8; b++) {
-        if (s[len + b] == '\0') {
+        if (scratch->page[idx + b] == '\0') {
           return len + b;
         }
       }
@@ -183,7 +193,11 @@ static __always_inline __u32 manual_strnlen(const char* s, __u32 max) {
     if (len >= max) {
       break;
     }
-    if (s[len] == '\0') {
+    __u32 idx = off + len;
+    if (idx >= IDENTITY_PAGE_SIZE) {
+      break;
+    }
+    if (scratch->page[idx] == '\0') {
       return len;
     }
     len++;
@@ -192,9 +206,14 @@ static __always_inline __u32 manual_strnlen(const char* s, __u32 max) {
 }
 
 // strnlen in the page buffer — bpf_strnlen if present.
-static __always_inline __u32 identity_strnlen(const char* page_off, __u32 remaining) {
-  // clamp bounds for verifier
-  CLAMP_MAX(remaining, IDENTITY_PAGE_SIZE);
+static __always_inline __u32 identity_strnlen(struct identity_scratch_t* scratch, __u32 off, __u32 remaining) {
+  if (off >= IDENTITY_PAGE_SIZE) {
+    return 0;
+  }
+  if (remaining > IDENTITY_PAGE_SIZE - off) {
+    remaining = IDENTITY_PAGE_SIZE - off;
+  }
+  const char* page_off = &scratch->page[off];
   __u32 len;
   if (bpf_ksym_exists(bpf_strnlen)) {
     int res = bpf_strnlen(page_off, remaining);
@@ -206,7 +225,7 @@ static __always_inline __u32 identity_strnlen(const char* page_off, __u32 remain
       len = (__u32)res;
     }
   } else {
-    len = manual_strnlen(page_off, remaining);
+    len = manual_strnlen(scratch, off, remaining);
     if (len > remaining) {
       len = remaining;
     }
@@ -262,10 +281,11 @@ static long identity_scan_string(__u32 idx, void* _ctx) {
   __u32 scan_len = scan->scan_len;
   // clamp bounds for verifier
   CLAMP_MAX(scan_len, IDENTITY_PAGE_SIZE);
-  if (off >= scan_len) {
+  if (off >= scan_len || off >= IDENTITY_PAGE_SIZE) {
     return 1;
   }
   __u32 remaining = scan_len - off;
+  CLAMP_MAX(remaining, IDENTITY_PAGE_SIZE - off);
 
   if (scan->at_string_start) {
     if (!scan->name_value) {
@@ -279,7 +299,7 @@ static long identity_scan_string(__u32 idx, void* _ctx) {
     }
   }
 
-  __u32 len = identity_strnlen(&s->page[off], remaining);
+  __u32 len = identity_strnlen(s, off, remaining);
   if (len == remaining) {
     // Straddles next page; continuation skips prefix match.
     scan->at_string_start = 0;
