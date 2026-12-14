@@ -3,6 +3,7 @@ use std::collections::HashMap;
 #[cfg(all(test, feature = "bpf-test"))]
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::{
+    borrow::Cow,
     ffi::{CStr, OsStr},
     os::{raw::c_char, unix::ffi::OsStrExt},
     path::{Path, PathBuf},
@@ -24,6 +25,13 @@ pub(crate) mod process;
 
 fn slice_to_string(s: &[c_char]) -> anyhow::Result<String> {
     Ok(unsafe { CStr::from_ptr(s.as_ptr()) }.to_str()?.to_owned())
+}
+
+fn slice_to_string_lossy<'a>(s: &'a [c_char]) -> Option<Cow<'a, str>> {
+    let bytes = unsafe { std::slice::from_raw_parts(s.as_ptr().cast::<u8>(), s.len()) };
+    let cstr = CStr::from_bytes_until_nul(bytes).ok()?;
+    let cow = cstr.to_string_lossy();
+    (!cow.is_empty()).then_some(cow)
 }
 
 /// Sanitize a buffer obtained from calling d_path kernel side.
