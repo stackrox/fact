@@ -35,6 +35,7 @@ struct identity_scan_t {
   unsigned long name_value;
   unsigned long uid_value;
   __u32 off;
+  __u8 in_truncation;
 };
 
 struct identity_scratch_t {
@@ -182,10 +183,12 @@ __always_inline static bool identity_resolve_str_addr(const struct identity_scan
 }
 
 // Advance the scan to the next string, with verifier-appeasing bounds checks.
+// len includes the terminating NUL (bpf_probe_read_user_str semantics), so
+// adv == len moves to the next NUL-separated entry.
 __always_inline static bool identity_advance(struct identity_scan_t* scan, __u32 len,
                                              unsigned long env_len) {
   __u32 off = scan->off;
-  __u32 adv = len + 1;
+  __u32 adv = len;
   if (off + adv < off) {
     return true;
   }
@@ -230,12 +233,27 @@ static long identity_scan_env_str(__u32 idx, void* _ctx) {
     return 0;
   }
 
-  identity_try_match_env(scan, buf, (__u32)ret, str_addr);
-  if (identity_scan_done(scan)) {
-    return 1;
+  __u32 len = (__u32)ret;
+  // bpf_probe_read_user_str returns buffer size (256) on truncation after
+  // synthesising a NUL. The truncated chunk and its continuations are interior
+  // to a single env value and must not be treated as new entries. Track
+  // continuation until a non-truncated chunk (real NUL) is seen. Exact-fit
+  // 255-char values also return 256 and are conservatively skipped, but this is
+  // rare and harmless for the short prefixes
+  bool truncated = (len == IDENTITY_ENV_BUF_SIZE);
+  if (truncated) {
+    scan->in_truncation = 1;
+  } else if (scan->in_truncation) {
+    // Tail of an overlong value; continuation ends here, do not match.
+    scan->in_truncation = 0;
+  } else {
+    identity_try_match_env(scan, buf, len, str_addr);
+    if (identity_scan_done(scan)) {
+      return 1;
+    }
   }
 
-  if (identity_advance(scan, (__u32)ret, env_len)) {
+  if (identity_advance(scan, len, env_len)) {
     return 1;
   }
   return 0;
@@ -259,6 +277,7 @@ __always_inline static bool identity_scan_env(struct identity_scratch_t* s,
   s->scan.name_value = 0;
   s->scan.uid_value = 0;
   s->scan.off = 0;
+  s->scan.in_truncation = 0;
 
   bpf_loop(IDENTITY_MAX_PAGES * IDENTITY_MAX_STRINGS, identity_scan_env_str, NULL, 0);
 
@@ -270,8 +289,8 @@ __always_inline static bool identity_scan_env(struct identity_scratch_t* s,
   }
 
   __builtin_memset(&s->identity, 0, sizeof(s->identity));
-  if (!(identity_copy_field(s->identity.username, IDENTITY_USERNAME_MAX, s->scan.name_value) ||
-        identity_copy_field(s->identity.uid, IDENTITY_UID_MAX, s->scan.uid_value))) {
+  if (!identity_copy_field(s->identity.username, IDENTITY_USERNAME_MAX, s->scan.name_value) ||
+      !identity_copy_field(s->identity.uid, IDENTITY_UID_MAX, s->scan.uid_value)) {
     if (metrics) {
       metrics->error++;
     }
