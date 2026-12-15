@@ -258,6 +258,10 @@ def fact(
                 'bind': '/host',
                 'mode': 'ro,rslave',
             },
+            '/sys/kernel/tracing': {
+                'bind': '/sys/kernel/tracing',
+                'mode': 'ro,rslave',
+            },
             config_file: {
                 'bind': '/etc/stackrox/fact.yml',
                 'mode': 'ro',
