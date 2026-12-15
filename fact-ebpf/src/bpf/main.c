@@ -723,41 +723,64 @@ error:
 // in place and env-stripping wrappers keep the tree colour. These are
 // plain BTF tracepoint programs, not LSM hooks: FACT_BPF_PROG wraps
 // handlers in bpf_preempt_disable and must not be used here.
-// tp_btf unavailable on 4.18, ctx unused.
+//
+// tp_btf/ unavailable on 4.18, so using tp/ for exec only. ctx unused.
 SEC("tp/sched_process_exec")
 int BPF_PROG(trace_sched_process_exec) {
   struct metrics_by_hook_t* metrics = identity_metrics();
+
+  if (metrics) {
+    metrics->total++;
+  }
+
   struct identity_scratch_t* s = get_identity_scratch();
   if (s == NULL) {
     return 0;
   }
+
   if (!identity_runtime_entry(bpf_get_current_task_btf(), metrics)) {
     return 0;
   }
+
   // Preserve the launching identity: once a task is seeded, later
   // intra-cgroup execs must not overwrite it, even if parent and child
   // remain in different cgroups across multiple execs.
   struct task_struct* task = bpf_get_current_task_btf();
   struct task_identity_value_t* existing = bpf_task_storage_get(&task_identity, task, 0, 0);
-  if (existing != NULL && !identity_is_empty(&existing->identity)) {
+  if (existing != NULL) {
     if (metrics) {
       metrics->ignored++;
     }
     return 0;
   }
+
   if (!identity_scan_env(s, metrics)) {
     return 0;
   }
+
   if (!identity_copy_to_task_storage(task, &s->identity)) {
     if (metrics) {
       metrics->error++;
     }
     return 0;
   }
+
   if (metrics) {
     metrics->added++;
   }
   return 0;
+}
+
+__always_inline static struct task_struct* safe_acquire_leader(struct task_struct* task) {
+  bool have_rcu = bpf_ksym_exists(bpf_rcu_read_lock);
+  if (have_rcu) {
+    bpf_rcu_read_lock();
+  }
+  struct task_struct* cleader = bpf_task_acquire(task->group_leader);
+  if (have_rcu) {
+    bpf_rcu_read_unlock();
+  }
+  return cleader;
 }
 
 // Identity propagation at fork. The tracepoint fires at the end of
@@ -775,14 +798,7 @@ int BPF_PROG(trace_sched_process_fork, struct task_struct* parent, struct task_s
   }
 
   // Validate child has a group leader — ensures the task is a valid fork target.
-  bool have_rcu = bpf_ksym_exists(bpf_rcu_read_lock);
-  if (have_rcu) {
-    bpf_rcu_read_lock();
-  }
-  struct task_struct* cleader = bpf_task_acquire(child->group_leader);
-  if (have_rcu) {
-    bpf_rcu_read_unlock();
-  }
+  struct task_struct* cleader = safe_acquire_leader(child);
   if (cleader == NULL) {
     if (metrics) {
       metrics->error++;
@@ -795,13 +811,7 @@ int BPF_PROG(trace_sched_process_fork, struct task_struct* parent, struct task_s
   // to a reaper cannot fake an entry.
   identity_record_creator(child, parent, metrics);
 
-  if (have_rcu) {
-    bpf_rcu_read_lock();
-  }
-  struct task_struct* pleader = bpf_task_acquire(parent->group_leader);
-  if (have_rcu) {
-    bpf_rcu_read_unlock();
-  }
+  struct task_struct* pleader = safe_acquire_leader(parent);
   if (pleader == NULL) {
     if (metrics) {
       metrics->error++;
@@ -809,25 +819,26 @@ int BPF_PROG(trace_sched_process_fork, struct task_struct* parent, struct task_s
     return 0;
   }
   struct task_identity_value_t* parent_storage = bpf_task_storage_get(&task_identity, pleader, 0, 0);
-  if (parent_storage == NULL || identity_is_empty(&parent_storage->identity)) {
+  if (parent_storage == NULL) {
     bpf_task_release(pleader);
     if (metrics) {
       metrics->ignored++;
     }
     return 0;
   }
+  bpf_task_release(pleader);
+
   // Copy directly from parent storage without intermediate stack variable to avoid BPF stack overflow.
   struct task_identity_value_t* child_storage =
       bpf_task_storage_get(&task_identity, child, 0, BPF_LOCAL_STORAGE_GET_F_CREATE);
   if (child_storage == NULL) {
-    bpf_task_release(pleader);
     if (metrics) {
       metrics->error++;
     }
     return 0;
   }
+
   __builtin_memcpy(&child_storage->identity, &parent_storage->identity, sizeof(identity_t));
-  bpf_task_release(pleader);
   if (metrics) {
     metrics->added++;
   }
