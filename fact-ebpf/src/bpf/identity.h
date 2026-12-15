@@ -23,22 +23,20 @@
 #  define IDENTITY_PAGE_SIZE 4096
 #  define IDENTITY_MAX_PAGES 4
 #  define IDENTITY_MAX_STRINGS 256
+#  define IDENTITY_MAX_ENV_SIZE (IDENTITY_PAGE_SIZE * IDENTITY_MAX_PAGES)
+#  define IDENTITY_ENV_BUF_SIZE 256
 
 struct identity_scan_t {
   unsigned long env_start;
   unsigned long env_end;
   unsigned long name_value;
   unsigned long uid_value;
-  unsigned long page_base;
-  __u32 scan_len;
   __u32 off;
-  __u8 at_string_start;
 };
 
 struct identity_scratch_t {
   identity_t identity;
   struct identity_scan_t scan;
-  char page[IDENTITY_PAGE_SIZE];
 };
 
 struct {
@@ -53,8 +51,8 @@ __always_inline static struct identity_scratch_t* get_identity_scratch() {
   return bpf_map_lookup_elem(&identity_scratch, &zero);
 }
 
-// Task-identity storage — centralized here to keep FACT_USER_CORRELATION guards in one place.
-// The full identity is stored directly; no LRU indirection.
+// Task identity storage keeps FACT_USER_CORRELATION guards in one place.
+// The full identity is stored directly without LRU indirection.
 struct task_identity_value_t {
   identity_t identity;
   __u64 creator_cgroup;
@@ -97,11 +95,10 @@ __always_inline static bool identity_runtime_entry(struct task_struct* task,
     }
     return false;
   }
-  // Creator cgroup is recorded at fork and is immune to
-  // reparenting (parent exit rewrites real_parent to the reaper in a
-  // different cgroup without the child moving). Require it — a
-  // differing current parent alone is not trusted for pre-existing
-  // tasks.
+  // Creator cgroup is recorded at fork and survives reparenting
+  // (parent exit rewrites real_parent to the reaper in a different
+  // cgroup without the child moving). Require it. A differing current
+  // parent alone is not trusted for pre-existing tasks.
   struct task_identity_value_t* creator_val = bpf_task_storage_get(&task_identity, task, 0, 0);
   if (creator_val != NULL && creator_val->creator_cgroup != 0) {
     bool is_entry = (unsigned long)creator_val->creator_cgroup != own_cgroup;
@@ -153,189 +150,99 @@ __always_inline static bool identity_value_nonempty_at(unsigned long addr) {
   return bpf_probe_read_user(&first, 1, (const void*)addr) == 0 && first != '\0';
 }
 
-struct manual_strnlen_ctx {
-  struct identity_scratch_t* scratch;
-  __u32 off;
-  __u32 max;
-  __u32 len;
-};
-
-static long manual_strnlen_cb(__u32 idx, void* ctx) {
-  struct manual_strnlen_ctx* c = ctx;
-  if (c->len >= c->max) {
-    return 1;
-  }
-  if (c->scratch->page[c->off + c->len] == '\0') {
-    return 1;
-  }
-  c->len++;
-  return 0;
+__always_inline static bool identity_scan_done(const struct identity_scan_t* scan) {
+  return scan->name_value != 0 && scan->uid_value != 0;
 }
 
-// Fallback when bpf_strnlen is unavailable. Takes scratch+off so verifier can prove off+len stays in page.
-static __always_inline __u32 manual_strnlen(struct identity_scratch_t* scratch, __u32 off, __u32 max) {
-  if (off >= IDENTITY_PAGE_SIZE) {
-    return 0;
-  }
-  if (max > IDENTITY_PAGE_SIZE - off) {
-    max = IDENTITY_PAGE_SIZE - off;
-  }
-  struct manual_strnlen_ctx ctx = {
-      .scratch = scratch,
-      .off = off,
-      .max = max,
-      .len = 0,
-  };
-  bpf_loop(ctx.max, manual_strnlen_cb, &ctx, 0);
-  return ctx.len;
-}
-
-// strnlen in the page buffer — bpf_strnlen if present.
-static __always_inline __u32 identity_strnlen(struct identity_scratch_t* scratch, __u32 off, __u32 remaining) {
-  if (off >= IDENTITY_PAGE_SIZE) {
-    return 0;
-  }
-  if (remaining > IDENTITY_PAGE_SIZE - off) {
-    remaining = IDENTITY_PAGE_SIZE - off;
-  }
-  const char* page_off = &scratch->page[off];
-  __u32 len;
-  if (bpf_ksym_exists(bpf_strnlen)) {
-    int res = bpf_strnlen(page_off, remaining);
-    if (res < 0) {
-      len = 0;
-    } else if ((__u32)res > remaining) {
-      len = remaining;
-    } else {
-      len = (__u32)res;
-    }
-  } else {
-    len = manual_strnlen(scratch, off, remaining);
-    if (len > remaining) {
-      len = remaining;
+__always_inline static void identity_try_match_env(struct identity_scan_t* scan, const char* buf,
+                                                   __u32 len, unsigned long str_addr) {
+  if (scan->name_value == 0) {
+    if (len >= IDENTITY_NAME_PREFIX_LEN &&
+        bpf_strncmp(buf, IDENTITY_NAME_PREFIX_LEN, IDENTITY_NAME_PREFIX) == 0) {
+      if (len > IDENTITY_NAME_PREFIX_LEN && buf[IDENTITY_NAME_PREFIX_LEN] != '\0') {
+        scan->name_value = str_addr + IDENTITY_NAME_PREFIX_LEN;
+      }
     }
   }
-  return len;
+  if (scan->uid_value == 0) {
+    if (len >= IDENTITY_UID_PREFIX_LEN &&
+        bpf_strncmp(buf, IDENTITY_UID_PREFIX_LEN, IDENTITY_UID_PREFIX) == 0) {
+      if (len > IDENTITY_UID_PREFIX_LEN && buf[IDENTITY_UID_PREFIX_LEN] != '\0') {
+        scan->uid_value = str_addr + IDENTITY_UID_PREFIX_LEN;
+      }
+    }
+  }
 }
 
-// Prefix match at `off`; handles page-straddling via probe_read.
-static __always_inline bool identity_try_match(struct identity_scratch_t* s, __u32 off, const char* prefix, __u32 prefix_len, unsigned long* out_value) {
-  struct identity_scan_t* scan = &s->scan;
-  if (prefix_len > IDENTITY_PAGE_SIZE || off > IDENTITY_PAGE_SIZE - prefix_len) {
+__always_inline static bool identity_resolve_str_addr(const struct identity_scan_t* scan,
+                                                      unsigned long env_len,
+                                                      unsigned long* out_addr) {
+  __u32 off = scan->off;
+  if (off >= env_len) {
     return false;
   }
-  if (off + prefix_len <= scan->scan_len) {
-    if (bpf_strncmp(&s->page[off], prefix_len, prefix) == 0) {
-      unsigned long val_addr = scan->page_base + off + prefix_len;
-      if (identity_value_nonempty_at(val_addr)) {
-        *out_value = val_addr;
-        return true;
-      }
-    }
-  } else {
-    unsigned long str_addr = scan->page_base + off;
-    if (str_addr + prefix_len <= scan->env_end) {
-      char tmp[IDENTITY_MAX_PREFIX_LEN];
-      if (bpf_probe_read_user(tmp, prefix_len, (const void*)str_addr) == 0 && bpf_strncmp(tmp, prefix_len, prefix) == 0) {
-        unsigned long val_addr = str_addr + prefix_len;
-        if (identity_value_nonempty_at(val_addr)) {
-          *out_value = val_addr;
-          return true;
-        }
-      }
-    }
+  unsigned long addr = scan->env_start + off;
+  if (addr >= scan->env_end) {
+    return false;
   }
+  *out_addr = addr;
+  return true;
+}
+
+__always_inline static bool identity_advance(struct identity_scan_t* scan, __u32 len,
+                                             unsigned long env_len) {
+  __u32 off = scan->off;
+  __u32 adv = len + 1;
+  if (off + adv < off) {
+    return true;
+  }
+  if (off + adv > env_len) {
+    scan->off = env_len;
+    return true;
+  }
+  scan->off = off + adv;
   return false;
 }
 
-// One string in the current page (bpf_loop callback).
-static long identity_scan_string(__u32 idx, void* _ctx) {
+// Scan env one string at a time using a 256 byte stack buffer.
+// This keeps the verifier able to prove the buffer is on the stack.
+static long identity_scan_env_str(__u32 idx, void* _ctx) {
   struct identity_scratch_t* s = get_identity_scratch();
   if (s == NULL) {
     return 1;
   }
   struct identity_scan_t* scan = &s->scan;
-
-  if (scan->name_value && scan->uid_value) {
+  if (identity_scan_done(scan)) {
     return 1;
   }
-  if (idx >= IDENTITY_MAX_STRINGS || scan->off >= scan->scan_len || scan->off >= IDENTITY_PAGE_SIZE) {
-    return 1;
-  }
-  __u32 off = scan->off;
-  __u32 scan_len = scan->scan_len;
-  // clamp bounds for verifier
-  CLAMP_MAX(scan_len, IDENTITY_PAGE_SIZE);
-  if (off >= scan_len || off >= IDENTITY_PAGE_SIZE) {
-    return 1;
-  }
-  __u32 remaining = scan_len - off;
-  CLAMP_MAX(remaining, IDENTITY_PAGE_SIZE - off);
-
-  if (scan->at_string_start) {
-    if (!scan->name_value) {
-      identity_try_match(s, off, IDENTITY_NAME_PREFIX, IDENTITY_NAME_PREFIX_LEN, &scan->name_value);
-    }
-    if (!scan->uid_value) {
-      identity_try_match(s, off, IDENTITY_UID_PREFIX, IDENTITY_UID_PREFIX_LEN, &scan->uid_value);
-    }
-    if (scan->name_value && scan->uid_value) {
-      return 1;
-    }
-  }
-
-  __u32 len = identity_strnlen(s, off, remaining);
-  if (len == remaining) {
-    // Straddles next page; continuation skips prefix match.
-    scan->at_string_start = 0;
-    scan->off = scan->scan_len;
-    return 1;
-  }
-  scan->at_string_start = 1;
-  scan->off = off + len + 1;
-  if (scan->off >= scan->scan_len) {
-    return 1;
-  }
-  if (scan->name_value && scan->uid_value) {
-    return 1;
-  }
-  return 0;
-}
-
-// One page of the environment (bpf_loop callback).
-static long identity_scan_page(__u32 idx, void* _ctx) {
-  struct identity_scratch_t* s = get_identity_scratch();
-  if (s == NULL) {
-    return 1;
-  }
-  struct identity_scan_t* scan = &s->scan;
-
-  if (scan->name_value != 0 && scan->uid_value != 0) {
-    return 1;
-  }
-  if (idx >= IDENTITY_MAX_PAGES) {
-    return 1;
-  }
-  unsigned long page_base = scan->env_start + (unsigned long)idx * IDENTITY_PAGE_SIZE;
-  if (page_base >= scan->env_end) {
-    return 1;
-  }
-  unsigned long remaining = scan->env_end - page_base;
-  __u32 scan_len = remaining > IDENTITY_PAGE_SIZE ? IDENTITY_PAGE_SIZE : (__u32)remaining;
-  scan->page_base = page_base;
-  scan->scan_len = scan_len;
-  scan->off = 0;
-
-  if (bpf_probe_read_user(s->page, scan_len, (const void*)page_base) < 0) {
+  if (idx >= IDENTITY_MAX_PAGES * IDENTITY_MAX_STRINGS) {
     return 1;
   }
 
-  bpf_loop(IDENTITY_MAX_STRINGS, identity_scan_string, NULL, 0);
-  // If the callback budget expired before finishing the page, the
-  // next page's string-boundary state is invalid (we skipped the
-  // remainder of this page). Stop scanning rather than risk a false
-  // positive inside a value on the next page.
-  if (scan->off < scan->scan_len && !(scan->name_value && scan->uid_value)) {
+  unsigned long env_len = scan->env_end - scan->env_start;
+  CLAMP_MAX(env_len, IDENTITY_MAX_ENV_SIZE);
+  unsigned long str_addr;
+  if (!identity_resolve_str_addr(scan, env_len, &str_addr)) {
+    return 1;
+  }
+
+  char buf[IDENTITY_ENV_BUF_SIZE];
+  long ret = bpf_probe_read_user_str(buf, sizeof(buf), (const void*)str_addr);
+  if (ret < 0) {
+    scan->off++;
+    return 0;
+  }
+  __u32 len = (__u32)ret;
+  if (len == 0) {
+    scan->off++;
+    return 0;
+  }
+
+  identity_try_match_env(scan, buf, len, str_addr);
+  if (identity_scan_done(scan)) {
+    return 1;
+  }
+  if (identity_advance(scan, len, env_len)) {
     return 1;
   }
   return 0;
@@ -358,15 +265,11 @@ __always_inline static bool identity_scan_env(struct identity_scratch_t* s,
   s->scan.env_end = env_end;
   s->scan.name_value = 0;
   s->scan.uid_value = 0;
-  s->scan.page_base = 0;
-  s->scan.scan_len = 0;
   s->scan.off = 0;
-  s->scan.at_string_start = 1;
 
-  bpf_loop(IDENTITY_MAX_PAGES, identity_scan_page, NULL, 0);
+  bpf_loop(IDENTITY_MAX_PAGES * IDENTITY_MAX_STRINGS, identity_scan_env_str, NULL, 0);
 
-  // Defensive: early match already rejects empty values, but re-check
-  // in case the scanner raced or a future change bypasses the guard.
+  // Re-check empty values in case of a race.
   if (!identity_value_nonempty_at(s->scan.name_value)) {
     s->scan.name_value = 0;
   }

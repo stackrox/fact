@@ -723,7 +723,8 @@ error:
 // in place and env-stripping wrappers keep the tree colour. These are
 // plain BTF tracepoint programs, not LSM hooks: FACT_BPF_PROG wraps
 // handlers in bpf_preempt_disable and must not be used here.
-SEC("tp_btf/sched_process_exec")
+// tp_btf unavailable on 4.18, ctx unused.
+SEC("tp/sched_process_exec")
 int BPF_PROG(trace_sched_process_exec) {
   struct metrics_by_hook_t* metrics = identity_metrics();
   struct identity_scratch_t* s = get_identity_scratch();
