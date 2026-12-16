@@ -10,7 +10,9 @@ use uuid::Uuid;
 
 use crate::host_info;
 
-use super::{sanitize_d_path, slice_to_string, slice_to_string_lossy};
+#[cfg(feature = "user-correlation")]
+use super::slice_to_string_lossy;
+use super::{sanitize_d_path, slice_to_string};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Lineage {
@@ -175,24 +177,23 @@ impl TryFrom<process_t> for Process {
             converted_args.push(arg);
         }
 
-        let (username, k8s_uid) = if cfg!(feature = "user-correlation") {
+        #[cfg(feature = "user-correlation")]
+        let (username, k8s_uid) = {
+            let kernel_uid = slice_to_string_lossy(&value.identity.uid);
+            let kernel_uid = (!kernel_uid.is_empty()).then(|| kernel_uid.into_owned());
             let kernel_username = slice_to_string_lossy(&value.identity.username);
-            let kernel_uid = slice_to_string_lossy(&value.identity.uid).map(|s| s.into_owned());
-            if kernel_username.is_some() {
-                log::debug!(
-                    "kernel identity for pid {}: username={:?} uid={:?}",
-                    value.pid,
-                    kernel_username,
-                    kernel_uid
-                );
-            }
-            let username = kernel_username
-                .map(|s| s.into_owned())
-                .unwrap_or_else(|| host_info::get_username(value.uid).to_owned());
+
+            let username = if !kernel_username.is_empty() {
+                kernel_username.into_owned()
+            } else {
+                host_info::get_username(value.uid).to_owned()
+            };
+
             (username, kernel_uid)
-        } else {
-            (host_info::get_username(value.uid).to_owned(), None)
         };
+
+        #[cfg(not(feature = "user-correlation"))]
+        let (username, k8s_uid) = { (host_info::get_username(value.uid).to_owned(), None) };
 
         Ok(Process {
             comm,

@@ -5,6 +5,7 @@
 
 #include "maps.h"
 #include "types.h"
+#include "util.h"
 
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_core_read.h>
@@ -20,74 +21,20 @@
 #  define IDENTITY_UID_PREFIX "STACKROX_USER_UID="
 #  define IDENTITY_NAME_PREFIX_LEN (sizeof(IDENTITY_NAME_PREFIX) - 1)
 #  define IDENTITY_UID_PREFIX_LEN (sizeof(IDENTITY_UID_PREFIX) - 1)
-#  define IDENTITY_MAX_PREFIX_LEN \
-    (IDENTITY_NAME_PREFIX_LEN > IDENTITY_UID_PREFIX_LEN ? IDENTITY_NAME_PREFIX_LEN : IDENTITY_UID_PREFIX_LEN)
 
 #  define IDENTITY_PAGE_SIZE 4096
 #  define IDENTITY_MAX_PAGES 4
 #  define IDENTITY_MAX_STRINGS 256
 #  define IDENTITY_MAX_ENV_SIZE (IDENTITY_PAGE_SIZE * IDENTITY_MAX_PAGES)
-#  define IDENTITY_ENV_BUF_SIZE 256
-
-struct identity_scan_t {
-  unsigned long env_start;
-  unsigned long env_end;
-  unsigned long name_value;
-  unsigned long uid_value;
-  __u32 off;
-  __u8 in_truncation;
-};
-
-struct identity_scratch_t {
-  identity_t identity;
-  struct identity_scan_t scan;
-};
-
-struct {
-  __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
-  __type(key, __u32);
-  __type(value, struct identity_scratch_t);
-  __uint(max_entries, 1);
-} identity_scratch SEC(".maps");
-
-__always_inline static struct identity_scratch_t* get_identity_scratch() {
-  unsigned int zero = 0;
-  return bpf_map_lookup_elem(&identity_scratch, &zero);
-}
-
-struct task_identity_value_t {
-  identity_t identity;
-  __u64 creator_cgroup;
-};
-
-struct {
-  __uint(type, BPF_MAP_TYPE_TASK_STORAGE);
-  __type(key, __u32);
-  __type(value, struct task_identity_value_t);
-  __uint(max_entries, 0);
-  __uint(map_flags, BPF_F_NO_PREALLOC);
-} task_identity SEC(".maps");
-
-__always_inline static struct metrics_by_hook_t* identity_metrics(void) {
-  struct metrics_t* m = get_metrics();
-  return m ? &m->identity : NULL;
-}
-
-__always_inline static struct metrics_by_hook_t* identity_fork_metrics(void) {
-  struct metrics_t* m = get_metrics();
-  return m ? &m->identity_fork : NULL;
-}
 
 // Returns true if the task entered a new cgroup at exec.
 //
 // Prevents intra-cgroup execs from forging identity. Fails closed.
-__always_inline static bool identity_runtime_entry(struct task_struct* task,
-                                                   struct metrics_by_hook_t* metrics) {
-  unsigned long own_cgroup = (unsigned long)task_memory_cgroup(task);
-  if (own_cgroup == 0) {
-    if (metrics) {
-      metrics->ignored++;
-    }
+__always_inline static bool identity_is_entering_cgroup(struct task_struct* task,
+                                                        struct metrics_by_hook_t* metrics) {
+  struct cgroup* own_cgroup = task_memory_cgroup(task);
+  if (own_cgroup == NULL) {
+    metrics->ignored++;
     return false;
   }
   // Creator cgroup is recorded at fork and survives reparenting
@@ -95,40 +42,36 @@ __always_inline static bool identity_runtime_entry(struct task_struct* task,
   // cgroup without the child moving). A differing current
   // parent alone is not trusted for pre-existing tasks.
   struct task_identity_value_t* creator_val = bpf_task_storage_get(&task_identity, task, 0, 0);
-  if (creator_val != NULL && creator_val->creator_cgroup != 0) {
-    bool is_entry = (unsigned long)creator_val->creator_cgroup != own_cgroup;
-    if (!is_entry && metrics) {
-      metrics->ignored++;
-    }
-    return is_entry;
+  if (creator_val == NULL || creator_val->creator_cgroup == 0) {
+    metrics->ignored++;
+    return false;
   }
-  if (metrics) {
+  bool is_entry = creator_val->creator_cgroup != (uint64_t)own_cgroup;
+  if (!is_entry) {
     metrics->ignored++;
   }
-  return false;
+  return is_entry;
 }
 
 // Transfers the creator cgroup from parent to child.
 __always_inline static void identity_record_creator(struct task_struct* child, struct task_struct* parent,
                                                     struct metrics_by_hook_t* metrics) {
-  unsigned long pcgroup = (unsigned long)task_memory_cgroup(parent);
-  if (pcgroup == 0) {
+  uint64_t parent_cgroup = (uint64_t)task_memory_cgroup(parent);
+  if (parent_cgroup == 0) {
     return;
   }
   struct task_identity_value_t* storage =
       bpf_task_storage_get(&task_identity, child, 0, BPF_LOCAL_STORAGE_GET_F_CREATE);
   if (storage == NULL) {
-    if (metrics) {
-      metrics->error++;
-    }
+    metrics->error++;
     return;
   }
-  storage->creator_cgroup = (__u64)pcgroup;
+  storage->creator_cgroup = parent_cgroup;
 }
 
 // Copies a field into dst from the src (userspace env memory.)
 // Returns true if the copy succeeds, false otherwise
-__always_inline static bool identity_copy_field(char* dst, __u32 dst_max, unsigned long src_addr) {
+__always_inline static bool identity_copy_field(char* dst, uint32_t dst_max, unsigned long src_addr) {
   if (src_addr == 0) {
     return false;
   }
@@ -146,20 +89,20 @@ __always_inline static bool identity_scan_done(const struct identity_scan_t* sca
 
 // Attempt to match the username and uid prefixes against the given string
 // Sets scan->name_value or scan->uid_value if the prefix matches
-__always_inline static void identity_try_match_env(struct identity_scan_t* scan, const char* buf,
-                                                   __u32 len, unsigned long str_addr) {
+__always_inline static void identity_try_match_env(struct identity_scan_t* scan,
+                                                   uint32_t len, unsigned long str_addr) {
   if (scan->name_value == 0) {
     if (len >= IDENTITY_NAME_PREFIX_LEN &&
-        bpf_strncmp(buf, IDENTITY_NAME_PREFIX_LEN, IDENTITY_NAME_PREFIX) == 0) {
-      if (len > IDENTITY_NAME_PREFIX_LEN && buf[IDENTITY_NAME_PREFIX_LEN] != '\0') {
+        bpf_strncmp(scan->buf, IDENTITY_NAME_PREFIX_LEN, IDENTITY_NAME_PREFIX) == 0) {
+      if (len > IDENTITY_NAME_PREFIX_LEN && scan->buf[IDENTITY_NAME_PREFIX_LEN] != '\0') {
         scan->name_value = str_addr + IDENTITY_NAME_PREFIX_LEN;
       }
     }
   }
   if (scan->uid_value == 0) {
     if (len >= IDENTITY_UID_PREFIX_LEN &&
-        bpf_strncmp(buf, IDENTITY_UID_PREFIX_LEN, IDENTITY_UID_PREFIX) == 0) {
-      if (len > IDENTITY_UID_PREFIX_LEN && buf[IDENTITY_UID_PREFIX_LEN] != '\0') {
+        bpf_strncmp(scan->buf, IDENTITY_UID_PREFIX_LEN, IDENTITY_UID_PREFIX) == 0) {
+      if (len > IDENTITY_UID_PREFIX_LEN && scan->buf[IDENTITY_UID_PREFIX_LEN] != '\0') {
         scan->uid_value = str_addr + IDENTITY_UID_PREFIX_LEN;
       }
     }
@@ -170,7 +113,7 @@ __always_inline static void identity_try_match_env(struct identity_scan_t* scan,
 __always_inline static bool identity_resolve_str_addr(const struct identity_scan_t* scan,
                                                       unsigned long env_len,
                                                       unsigned long* out_addr) {
-  __u32 off = scan->off;
+  uint32_t off = scan->off;
   if (off >= env_len) {
     return false;
   }
@@ -185,11 +128,11 @@ __always_inline static bool identity_resolve_str_addr(const struct identity_scan
 // Advance the scan to the next string, with verifier-appeasing bounds checks.
 // len includes the terminating NUL (bpf_probe_read_user_str semantics), so
 // adv == len moves to the next NUL-separated entry.
-__always_inline static bool identity_advance(struct identity_scan_t* scan, __u32 len,
+__always_inline static bool identity_advance(struct identity_scan_t* scan, uint32_t len,
                                              unsigned long env_len) {
-  __u32 off = scan->off;
-  __u32 adv = len;
-  if (off + adv < off) {
+  uint32_t off = scan->off;
+  uint32_t adv = len;
+  if (adv == 0) {
     return true;
   }
   if (off + adv > env_len) {
@@ -200,13 +143,18 @@ __always_inline static bool identity_advance(struct identity_scan_t* scan, __u32
   return false;
 }
 
+struct identity_loop_ctx {
+  struct identity_scratch_t* scratch;
+};
+
 // Scan env one string at a time using a 256 byte stack buffer to appease the
 // verifier.
 //
 // This is a bpf_loop callback, so offsets and addresses are validated for
 // each iteration.
-static long identity_scan_env_str(__u32 idx, void* _ctx) {
-  struct identity_scratch_t* s = get_identity_scratch();
+static long
+identity_scan_env_str(uint32_t idx, void* ctx) {
+  struct identity_scratch_t* s = ((struct identity_loop_ctx*)ctx)->scratch;
   if (s == NULL) {
     return 1;
   }
@@ -219,35 +167,37 @@ static long identity_scan_env_str(__u32 idx, void* _ctx) {
   }
 
   unsigned long env_len = scan->env_end - scan->env_start;
-  CLAMP_MAX(env_len, IDENTITY_MAX_ENV_SIZE);
+  if (env_len > IDENTITY_MAX_ENV_SIZE) {
+    env_len = IDENTITY_MAX_ENV_SIZE;
+  }
 
   unsigned long str_addr;
   if (!identity_resolve_str_addr(scan, env_len, &str_addr)) {
     return 1;
   }
 
-  char buf[IDENTITY_ENV_BUF_SIZE];
-  long ret = bpf_probe_read_user_str(buf, IDENTITY_ENV_BUF_SIZE, (const void*)str_addr);
+  long ret = bpf_probe_read_user_str(scan->buf, IDENTITY_BUF_SIZE, (const void*)str_addr);
   if (ret <= 0) {
     scan->off++;
     return 0;
   }
 
-  __u32 len = (__u32)ret;
-  // bpf_probe_read_user_str returns buffer size (256) on truncation after
+  uint32_t len = (uint32_t)ret;
+
+  // bpf_probe_read_user_str returns buffer size (512) on truncation after
   // synthesising a NUL. The truncated chunk and its continuations are interior
   // to a single env value and must not be treated as new entries. Track
   // continuation until a non-truncated chunk (real NUL) is seen. Exact-fit
   // 255-char values also return 256 and are conservatively skipped, but this is
   // rare and harmless for the short prefixes
-  bool truncated = (len == IDENTITY_ENV_BUF_SIZE);
+  bool truncated = (len == IDENTITY_BUF_SIZE);
   if (truncated) {
     scan->in_truncation = 1;
   } else if (scan->in_truncation) {
     // Tail of an overlong value; continuation ends here, do not match.
     scan->in_truncation = 0;
   } else {
-    identity_try_match_env(scan, buf, len, str_addr);
+    identity_try_match_env(scan, len, str_addr);
     if (identity_scan_done(scan)) {
       return 1;
     }
@@ -263,12 +213,10 @@ static long identity_scan_env_str(__u32 idx, void* _ctx) {
 __always_inline static bool identity_scan_env(struct identity_scratch_t* s,
                                               struct metrics_by_hook_t* metrics) {
   struct task_struct* task = bpf_get_current_task_btf();
-  unsigned long env_start = BPF_CORE_READ(task, mm, env_start);
-  unsigned long env_end = BPF_CORE_READ(task, mm, env_end);
+  unsigned long env_start = (unsigned long)BPF_CORE_READ(task, mm, env_start);
+  unsigned long env_end = (unsigned long)BPF_CORE_READ(task, mm, env_end);
   if (env_start == 0 || env_end <= env_start) {
-    if (metrics) {
-      metrics->ignored++;
-    }
+    metrics->ignored++;
     return false;
   }
 
@@ -279,21 +227,21 @@ __always_inline static bool identity_scan_env(struct identity_scratch_t* s,
   s->scan.off = 0;
   s->scan.in_truncation = 0;
 
-  bpf_loop(IDENTITY_MAX_PAGES * IDENTITY_MAX_STRINGS, identity_scan_env_str, NULL, 0);
+  struct identity_loop_ctx stack_ctx = {
+      s,
+  };
+
+  bpf_loop(IDENTITY_MAX_PAGES * IDENTITY_MAX_STRINGS, identity_scan_env_str, &stack_ctx, 0);
 
   if (!identity_scan_done(&s->scan)) {
-    if (metrics) {
-      metrics->ignored++;
-    }
+    metrics->ignored++;
     return false;
   }
 
   __builtin_memset(&s->identity, 0, sizeof(s->identity));
   if (!identity_copy_field(s->identity.username, IDENTITY_USERNAME_MAX, s->scan.name_value) ||
       !identity_copy_field(s->identity.uid, IDENTITY_UID_MAX, s->scan.uid_value)) {
-    if (metrics) {
-      metrics->error++;
-    }
+    metrics->error++;
     return false;
   }
   return true;

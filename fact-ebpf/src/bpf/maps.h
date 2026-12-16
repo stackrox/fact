@@ -155,16 +155,51 @@ __always_inline static struct metrics_t* get_metrics() {
   return bpf_map_lookup_elem(&metrics, &zero);
 }
 
-// Returns the task's memory cgroup, or NULL if the controller is
-// disabled or unreadable. Pointers are compared as scalars only,
-// never passed to kfuncs. Shared by process.h and identity.h.
-__always_inline static struct cgroup* task_memory_cgroup(struct task_struct* task) {
-  if (!bpf_core_enum_value_exists(enum cgroup_subsys_id, memory_cgrp_id)) {
-    return NULL;
-  }
-  return BPF_CORE_READ(task, cgroups, subsys[memory_cgrp_id], cgroup);
+uint64_t host_mount_ns;
+
+#ifdef FACT_USER_CORRELATION
+
+#define IDENTITY_BUF_SIZE 512
+
+struct identity_scan_t {
+  unsigned long env_start;
+  unsigned long env_end;
+  unsigned long name_value;
+  unsigned long uid_value;
+  uint32_t off;
+  uint8_t in_truncation;
+  char buf[IDENTITY_BUF_SIZE];
+};
+
+struct identity_scratch_t {
+  identity_t identity;
+  struct identity_scan_t scan;
+};
+
+struct {
+  __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
+  __type(key, __u32);
+  __type(value, struct identity_scratch_t);
+  __uint(max_entries, 1);
+} identity_scratch SEC(".maps");
+
+__always_inline static struct identity_scratch_t* get_identity_scratch() {
+  unsigned int zero = 0;
+  return bpf_map_lookup_elem(&identity_scratch, &zero);
 }
 
-uint64_t host_mount_ns;
+struct task_identity_value_t {
+  identity_t identity;
+  uint64_t creator_cgroup;
+};
+
+struct {
+  __uint(type, BPF_MAP_TYPE_TASK_STORAGE);
+  __type(key, __u32);
+  __type(value, struct task_identity_value_t);
+  __uint(max_entries, 0);
+  __uint(map_flags, BPF_F_NO_PREALLOC);
+} task_identity SEC(".maps");
+#endif
 
 // clang-format on
