@@ -27,11 +27,13 @@ fn slice_to_string(s: &[c_char]) -> anyhow::Result<String> {
     Ok(unsafe { CStr::from_ptr(s.as_ptr()) }.to_str()?.to_owned())
 }
 
-fn slice_to_string_lossy<'a>(s: &'a [c_char]) -> Option<Cow<'a, str>> {
+#[allow(unused)]
+fn slice_to_string_lossy<'a>(s: &'a [c_char]) -> Cow<'a, str> {
     let bytes = unsafe { std::slice::from_raw_parts(s.as_ptr().cast::<u8>(), s.len()) };
-    let cstr = CStr::from_bytes_until_nul(bytes).ok()?;
-    let cow = cstr.to_string_lossy();
-    (!cow.is_empty()).then_some(cow)
+    match CStr::from_bytes_until_nul(bytes) {
+        Ok(cstr) => cstr.to_string_lossy(),
+        Err(_) => Cow::default(),
+    }
 }
 
 /// Sanitize a buffer obtained from calling d_path kernel side.

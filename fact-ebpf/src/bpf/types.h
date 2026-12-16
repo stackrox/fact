@@ -13,13 +13,6 @@
 #define PATH_MAX 4096
 #define TASK_COMM_LEN 16
 
-#define CLAMP_MAX(var, max) \
-  do {                      \
-    if ((var) > (max)) {    \
-      (var) = (max);        \
-    }                       \
-  } while (0)
-
 #define LINEAGE_MAX 2
 
 // Matches Linux kernel XATTR_NAME_MAX (255) + null terminator.
@@ -57,8 +50,10 @@ typedef struct process_t {
   lineage_t lineage[LINEAGE_MAX];
   unsigned int lineage_len;
   char in_root_mount_ns;
+#ifdef FACT_USER_CORRELATION
   // Identity copied from task storage at event time; zeroed if unseeded.
   identity_t identity;
+#endif
 } process_t;
 
 typedef struct inode_key_t {

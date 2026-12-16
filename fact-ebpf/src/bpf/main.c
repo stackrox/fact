@@ -727,30 +727,29 @@ error:
 // tp_btf/ unavailable on 4.18, so using tp/ for exec only. ctx unused.
 SEC("tp/sched_process_exec")
 int BPF_PROG(trace_sched_process_exec) {
-  struct metrics_by_hook_t* metrics = identity_metrics();
-
-  if (metrics) {
-    metrics->total++;
+  struct metrics_t* all_metrics = get_metrics();
+  if (all_metrics == NULL) {
+    return 0;
   }
+  struct metrics_by_hook_t* metrics = &all_metrics->identity;
+
+  metrics->total++;
 
   struct identity_scratch_t* s = get_identity_scratch();
   if (s == NULL) {
     return 0;
   }
 
-  if (!identity_runtime_entry(bpf_get_current_task_btf(), metrics)) {
+  struct task_struct* task = bpf_get_current_task_btf();
+  if (!identity_is_entering_cgroup(task, metrics)) {
     return 0;
   }
 
   // Preserve the launching identity: once a task is seeded, later
   // intra-cgroup execs must not overwrite it, even if parent and child
   // remain in different cgroups across multiple execs.
-  struct task_struct* task = bpf_get_current_task_btf();
-  struct task_identity_value_t* existing = bpf_task_storage_get(&task_identity, task, 0, 0);
-  if (existing != NULL) {
-    if (metrics) {
-      metrics->ignored++;
-    }
+  if (bpf_task_storage_get(&task_identity, task, 0, 0) != NULL) {
+    metrics->ignored++;
     return 0;
   }
 
@@ -759,15 +758,11 @@ int BPF_PROG(trace_sched_process_exec) {
   }
 
   if (!identity_copy_to_task_storage(task, &s->identity)) {
-    if (metrics) {
-      metrics->error++;
-    }
+    metrics->error++;
     return 0;
   }
 
-  if (metrics) {
-    metrics->added++;
-  }
+  metrics->added++;
   return 0;
 }
 
@@ -776,11 +771,11 @@ __always_inline static struct task_struct* safe_acquire_leader(struct task_struc
   if (have_rcu) {
     bpf_rcu_read_lock();
   }
-  struct task_struct* cleader = bpf_task_acquire(task->group_leader);
+  struct task_struct* leader = bpf_task_acquire(task->group_leader);
   if (have_rcu) {
     bpf_rcu_read_unlock();
   }
-  return cleader;
+  return leader;
 }
 
 // Identity propagation at fork. The tracepoint fires at the end of
@@ -792,56 +787,47 @@ __always_inline static struct task_struct* safe_acquire_leader(struct task_struc
 // unseeded trees keep no storage at all.
 SEC("tp_btf/sched_process_fork")
 int BPF_PROG(trace_sched_process_fork, struct task_struct* parent, struct task_struct* child) {
-  struct metrics_by_hook_t* metrics = identity_fork_metrics();
-  if (metrics) {
-    metrics->total++;
-  }
-
-  // Validate child has a group leader — ensures the task is a valid fork target.
-  struct task_struct* cleader = safe_acquire_leader(child);
-  if (cleader == NULL) {
-    if (metrics) {
-      metrics->error++;
-    }
+  struct metrics_t* all_metrics = get_metrics();
+  if (all_metrics == NULL) {
     return 0;
   }
-  bpf_task_release(cleader);
+  struct metrics_by_hook_t* metrics = &all_metrics->identity_fork;
+
+  metrics->total++;
+  // Validate child has a group leader — ensures the task is a valid fork target.
+  struct task_struct* child_leader = safe_acquire_leader(child);
+  if (child_leader == NULL) {
+    metrics->error++;
+    return 0;
+  }
+  bpf_task_release(child_leader);
 
   // Record creator cgroup even for unseeded trees so a later reparent
   // to a reaper cannot fake an entry.
   identity_record_creator(child, parent, metrics);
 
-  struct task_struct* pleader = safe_acquire_leader(parent);
-  if (pleader == NULL) {
-    if (metrics) {
-      metrics->error++;
-    }
+  struct task_struct* parent_leader = safe_acquire_leader(parent);
+  if (parent_leader == NULL) {
+    metrics->error++;
     return 0;
   }
-  struct task_identity_value_t* parent_storage = bpf_task_storage_get(&task_identity, pleader, 0, 0);
+  struct task_identity_value_t* parent_storage = bpf_task_storage_get(&task_identity, parent_leader, 0, 0);
   if (parent_storage == NULL) {
-    bpf_task_release(pleader);
-    if (metrics) {
-      metrics->ignored++;
-    }
+    bpf_task_release(parent_leader);
+    metrics->ignored++;
     return 0;
   }
-  bpf_task_release(pleader);
+  bpf_task_release(parent_leader);
 
-  // Copy directly from parent storage without intermediate stack variable to avoid BPF stack overflow.
   struct task_identity_value_t* child_storage =
       bpf_task_storage_get(&task_identity, child, 0, BPF_LOCAL_STORAGE_GET_F_CREATE);
   if (child_storage == NULL) {
-    if (metrics) {
-      metrics->error++;
-    }
+    metrics->error++;
     return 0;
   }
 
   __builtin_memcpy(&child_storage->identity, &parent_storage->identity, sizeof(identity_t));
-  if (metrics) {
-    metrics->added++;
-  }
+  metrics->added++;
   return 0;
 }
 #endif

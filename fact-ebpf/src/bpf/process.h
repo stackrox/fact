@@ -7,13 +7,14 @@
 #include "maps.h"
 #include "types.h"
 #include "identity.h"
+#include "util.h"
 
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_core_read.h>
 // clang-format on
 
 __always_inline static const char* get_memory_cgroup(struct helper_t* helper) {
-  struct cgroup* cgroup = task_memory_cgroup((struct task_struct*)bpf_get_current_task());
+  struct cgroup* cgroup = task_memory_cgroup(bpf_get_current_task_btf());
   if (cgroup == NULL) {
     return NULL;
   }
