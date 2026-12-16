@@ -69,41 +69,30 @@ __always_inline static void identity_record_creator(struct task_struct* child, s
   storage->creator_cgroup = parent_cgroup;
 }
 
-// Copies a field into dst from the src (userspace env memory.)
-// Returns true if the copy succeeds, false otherwise
-__always_inline static bool identity_copy_field(char* dst, uint32_t dst_max, unsigned long src_addr) {
-  if (src_addr == 0) {
-    return false;
-  }
-  long ret = bpf_probe_read_user_str(dst, dst_max, (const void*)src_addr);
-  if (ret > 0 && dst[0] != '\0') {
-    return true;
-  }
-  dst[0] = '\0';
-  return false;
-}
-
 __always_inline static bool identity_scan_done(const struct identity_scan_t* scan) {
-  return scan->name_value != 0 && scan->uid_value != 0;
+  return scan->found_username && scan->found_uid;
 }
 
 // Attempt to match the username and uid prefixes against the given string
-// Sets scan->name_value or scan->uid_value if the prefix matches
-__always_inline static void identity_try_match_env(struct identity_scan_t* scan,
-                                                   uint32_t len, unsigned long str_addr) {
-  if (scan->name_value == 0) {
+// copies them into the per-task identity
+__always_inline static void identity_try_match_env(identity_t* identity,
+                                                   struct identity_scan_t* scan,
+                                                   uint32_t len) {
+  if (!scan->found_username) {
     if (len >= IDENTITY_NAME_PREFIX_LEN &&
         bpf_strncmp(scan->buf, IDENTITY_NAME_PREFIX_LEN, IDENTITY_NAME_PREFIX) == 0) {
       if (len > IDENTITY_NAME_PREFIX_LEN && scan->buf[IDENTITY_NAME_PREFIX_LEN] != '\0') {
-        scan->name_value = str_addr + IDENTITY_NAME_PREFIX_LEN;
+        bpf_probe_read_str(identity->username, IDENTITY_USERNAME_MAX, &(scan->buf[IDENTITY_NAME_PREFIX_LEN]));
+        scan->found_username = true;
       }
     }
   }
-  if (scan->uid_value == 0) {
+  if (!scan->found_uid) {
     if (len >= IDENTITY_UID_PREFIX_LEN &&
         bpf_strncmp(scan->buf, IDENTITY_UID_PREFIX_LEN, IDENTITY_UID_PREFIX) == 0) {
       if (len > IDENTITY_UID_PREFIX_LEN && scan->buf[IDENTITY_UID_PREFIX_LEN] != '\0') {
-        scan->uid_value = str_addr + IDENTITY_UID_PREFIX_LEN;
+        bpf_probe_read_str(identity->uid, IDENTITY_UID_MAX, &(scan->buf[IDENTITY_UID_PREFIX_LEN]));
+        scan->found_uid = true;
       }
     }
   }
@@ -145,16 +134,17 @@ __always_inline static bool identity_advance(struct identity_scan_t* scan, uint3
 
 struct identity_loop_ctx {
   struct identity_scratch_t* scratch;
+  struct identity_t* identity;
 };
 
-// Scan env one string at a time using a 256 byte stack buffer to appease the
-// verifier.
+// Scan env one string at a time. Loop context contains the scratch buffer
+// and a pointer to the task identity
 //
 // This is a bpf_loop callback, so offsets and addresses are validated for
 // each iteration.
-static long
-identity_scan_env_str(uint32_t idx, void* ctx) {
-  struct identity_scratch_t* s = ((struct identity_loop_ctx*)ctx)->scratch;
+static long identity_scan_env_str(uint32_t idx, void* ctx) {
+  struct identity_loop_ctx* loop_ctx = (struct identity_loop_ctx*)ctx;
+  struct identity_scratch_t* s = loop_ctx->scratch;
   if (s == NULL) {
     return 1;
   }
@@ -187,9 +177,7 @@ identity_scan_env_str(uint32_t idx, void* ctx) {
   // bpf_probe_read_user_str returns buffer size (512) on truncation after
   // synthesising a NUL. The truncated chunk and its continuations are interior
   // to a single env value and must not be treated as new entries. Track
-  // continuation until a non-truncated chunk (real NUL) is seen. Exact-fit
-  // 255-char values also return 256 and are conservatively skipped, but this is
-  // rare and harmless for the short prefixes
+  // continuation until a non-truncated chunk (real NUL) is seen.
   bool truncated = (len == IDENTITY_BUF_SIZE);
   if (truncated) {
     scan->in_truncation = 1;
@@ -197,7 +185,7 @@ identity_scan_env_str(uint32_t idx, void* ctx) {
     // Tail of an overlong value; continuation ends here, do not match.
     scan->in_truncation = 0;
   } else {
-    identity_try_match_env(scan, len, str_addr);
+    identity_try_match_env(loop_ctx->identity, scan, len);
     if (identity_scan_done(scan)) {
       return 1;
     }
@@ -210,7 +198,7 @@ identity_scan_env_str(uint32_t idx, void* ctx) {
 }
 
 // Scan env for STACKROX_USER_* (max 16 KiB). Empty values are ignored.
-__always_inline static bool identity_scan_env(struct identity_scratch_t* s,
+__always_inline static bool identity_scan_env(identity_t* identity,
                                               struct metrics_by_hook_t* metrics) {
   struct task_struct* task = bpf_get_current_task_btf();
   unsigned long env_start = (unsigned long)BPF_CORE_READ(task, mm, env_start);
@@ -220,15 +208,22 @@ __always_inline static bool identity_scan_env(struct identity_scratch_t* s,
     return false;
   }
 
+  struct identity_scratch_t* s = get_identity_scratch();
+  if (s == NULL) {
+    metrics->error++;
+    return false;
+  }
+
   s->scan.env_start = env_start;
   s->scan.env_end = env_end;
-  s->scan.name_value = 0;
-  s->scan.uid_value = 0;
+  s->scan.found_username = false;
+  s->scan.found_uid = false;
   s->scan.off = 0;
   s->scan.in_truncation = 0;
 
   struct identity_loop_ctx stack_ctx = {
       s,
+      identity,
   };
 
   bpf_loop(IDENTITY_MAX_PAGES * IDENTITY_MAX_STRINGS, identity_scan_env_str, &stack_ctx, 0);
@@ -238,22 +233,6 @@ __always_inline static bool identity_scan_env(struct identity_scratch_t* s,
     return false;
   }
 
-  __builtin_memset(&s->identity, 0, sizeof(s->identity));
-  if (!identity_copy_field(s->identity.username, IDENTITY_USERNAME_MAX, s->scan.name_value) ||
-      !identity_copy_field(s->identity.uid, IDENTITY_UID_MAX, s->scan.uid_value)) {
-    metrics->error++;
-    return false;
-  }
-  return true;
-}
-
-__always_inline static bool identity_copy_to_task_storage(struct task_struct* task, const identity_t* identity) {
-  struct task_identity_value_t* storage =
-      bpf_task_storage_get(&task_identity, task, 0, BPF_LOCAL_STORAGE_GET_F_CREATE);
-  if (storage == NULL) {
-    return false;
-  }
-  __builtin_memcpy(&storage->identity, identity, sizeof(*identity));
   return true;
 }
 
