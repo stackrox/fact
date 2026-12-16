@@ -164,15 +164,14 @@ uint64_t host_mount_ns;
 struct identity_scan_t {
   unsigned long env_start;
   unsigned long env_end;
-  unsigned long name_value;
-  unsigned long uid_value;
+  bool found_username;
+  bool found_uid;
   uint32_t off;
   uint8_t in_truncation;
   char buf[IDENTITY_BUF_SIZE];
 };
 
 struct identity_scratch_t {
-  identity_t identity;
   struct identity_scan_t scan;
 };
 
