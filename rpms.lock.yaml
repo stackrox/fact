@@ -928,13 +928,13 @@ arches:
     name: libxcrypt
     evr: 4.4.18-3.el9
     sourcerpm: libxcrypt-4.4.18-3.el9.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/l/libxml2-2.9.13-18.el9_9.1.aarch64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/l/libxml2-2.9.13-18.el9_9.2.aarch64.rpm
     repoid: rhel-9-for-aarch64-baseos-rpms
-    size: 754859
-    checksum: sha256:96e2dd02ea5cfce8b3a12c21f6f1274e23acd5d408a677c49be17e6900e37f27
+    size: 755445
+    checksum: sha256:f968c0a13d04f9eeb1870bd7395c2d104bd9634f882640839d205e0d13c14c09
     name: libxml2
-    evr: 2.9.13-18.el9_9.1
-    sourcerpm: libxml2-2.9.13-18.el9_9.1.src.rpm
+    evr: 2.9.13-18.el9_9.2
+    sourcerpm: libxml2-2.9.13-18.el9_9.2.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/l/libzstd-1.5.5-1.el9_9.1.aarch64.rpm
     repoid: rhel-9-for-aarch64-baseos-rpms
     size: 286478
@@ -2255,13 +2255,13 @@ arches:
     name: libxcrypt
     evr: 4.4.18-3.el9
     sourcerpm: libxcrypt-4.4.18-3.el9.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/l/libxml2-2.9.13-18.el9_9.1.x86_64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/l/libxml2-2.9.13-18.el9_9.2.x86_64.rpm
     repoid: rhel-9-for-x86_64-baseos-rpms
-    size: 772877
-    checksum: sha256:3de03b2b546cdc40ecfae4e5c3174593f550b3811f157a5d99fbe1c8cb863632
+    size: 773412
+    checksum: sha256:78275ec8bf025ce37f5fe57d10c50b696c188c4cde312225c3dfb1b42640dfd7
     name: libxml2
-    evr: 2.9.13-18.el9_9.1
-    sourcerpm: libxml2-2.9.13-18.el9_9.1.src.rpm
+    evr: 2.9.13-18.el9_9.2
+    sourcerpm: libxml2-2.9.13-18.el9_9.2.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/l/libzstd-1.5.5-1.el9_9.1.x86_64.rpm
     repoid: rhel-9-for-x86_64-baseos-rpms
     size: 307630
