@@ -53,6 +53,10 @@ __always_inline static bool identity_is_entering_cgroup(struct task_struct* task
   return is_entry;
 }
 
+__always_inline static bool identity_is_empty(identity_t* identity) {
+  return identity->username[0] == '\0' && identity->uid[0] == '\0';
+}
+
 // Transfers the creator cgroup from parent to child.
 __always_inline static void identity_record_creator(struct task_struct* child, struct task_struct* parent,
                                                     struct metrics_by_hook_t* metrics) {

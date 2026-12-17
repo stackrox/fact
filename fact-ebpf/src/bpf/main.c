@@ -745,7 +745,7 @@ int BPF_PROG(trace_sched_process_exec) {
   // intra-cgroup execs must not overwrite it, even if parent and child
   // remain in different cgroups across multiple execs.
   struct task_identity_value_t* id_value = bpf_task_storage_get(&task_identity, task, 0, 0);
-  if (id_value != NULL) {
+  if (id_value != NULL && !identity_is_empty(&id_value->identity)) {
     metrics->ignored++;
     return 0;
   }
