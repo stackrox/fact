@@ -21,6 +21,9 @@ from event import Event, EventType, Process
 from server import EventServer
 from utils import get_metric_value
 
+# mark allows us to skip these tests when --user-correlation isn't set
+pytestmark = pytest.mark.user_correlation
+
 TEST_USER = 'testuser'
 TEST_UID = 'abc-123-def-456'
 
@@ -29,29 +32,11 @@ OTHER_USER = 'otheruser'
 OTHER_UID = 'other-uid-999'
 
 
-def _is_identity_supported(fact_config: tuple[dict, str]) -> bool:
-    """Return True if the running fact build has the identity hook.
-
-    Identity programs are gated on --features=user-correlation (BPF
-    FACT_USER_CORRELATION + Rust cfg) and register the kernel metric
-    `stackrox_fact_kernel_identity_events`. If that family is absent the
-    image was built without the feature and we should skip.
-    """
-    return (
-        get_metric_value(fact_config, 'stackrox_fact_kernel_identity_events')
-        is not None
-        or get_metric_value(
-            fact_config, 'stackrox_fact_kernel_identity_fork_events'
-        )
-        is not None
-    )
-
-
 def _expected_touch_in_container(
     container: docker.models.containers.Container,
     path: str,
-    username: str,
-    k8s_uid: str | None,
+    username: str = TEST_USER,
+    k8s_uid: str | None = TEST_UID,
 ) -> Process:
     return Process.in_container(
         exe_path='/usr/bin/touch',
@@ -63,16 +48,36 @@ def _expected_touch_in_container(
     )
 
 
+@pytest.fixture
+def seeded_container(
+    docker_client: docker.DockerClient,
+    monitored_dir: str,
+    test_container_image: str,
+):
+    container = docker_client.containers.run(
+        test_container_image,
+        detach=True,
+        tty=True,
+        name='identity-container',
+        volumes={monitored_dir: {'bind': '/monitored', 'mode': 'z'}},
+        environment={
+            'STACKROX_USER_NAME': TEST_USER,
+            'STACKROX_USER_UID': TEST_UID,
+        },
+    )
+
+    container.exec_run('mkdir /container-dir')
+
+    yield container
+    container.stop(timeout=1)
+    container.remove()
+
+
 def test_identity_seeded(
     test_container: docker.models.containers.Container,
     server: EventServer,
-    fact_config: tuple[dict, str],
 ):
     """Container exec with STACKROX_USER_* set should carry identity."""
-    if not _is_identity_supported(fact_config):
-        pytest.skip(
-            'identity BPF hook not available (no stackrox_fact_identity metric)'
-        )
     assert test_container.id is not None
     fut = '/container-dir/seeded.txt'
 
@@ -87,9 +92,29 @@ def test_identity_seeded(
     )
 
     expected = Event(
-        process=_expected_touch_in_container(
-            test_container, fut, username=TEST_USER, k8s_uid=TEST_UID
-        ),
+        process=_expected_touch_in_container(test_container, fut),
+        event_type=EventType.CREATION,
+        file=fut,
+        host_path='',
+    )
+    server.wait_events([expected])
+
+
+def test_identity_seeded_from_container_start(
+    docker_client: docker.DockerClient,
+    server: EventServer,
+    seeded_container: docker.models.containers.Container,
+):
+    """Container with pre-set environment identity must be seeded"""
+    assert seeded_container.id is not None
+    fut = '/container-dir/seeded.txt'
+
+    seeded_container.exec_run(
+        f'touch {fut}',
+    )
+
+    expected = Event(
+        process=_expected_touch_in_container(seeded_container, fut),
         event_type=EventType.CREATION,
         file=fut,
         host_path='',
@@ -100,13 +125,8 @@ def test_identity_seeded(
 def test_identity_not_seeded(
     test_container: docker.models.containers.Container,
     server: EventServer,
-    fact_config: tuple[dict, str],
 ):
     """Container exec without identity env vars should not carry k8s_uid."""
-    if not _is_identity_supported(fact_config):
-        pytest.skip(
-            'identity BPF hook not available (no stackrox_fact_identity metric)'
-        )
     assert test_container.id is not None
     fut = '/container-dir/not_seeded.txt'
 
@@ -127,57 +147,43 @@ def test_identity_not_seeded(
 def test_identity_fork_propagation(
     test_container: docker.models.containers.Container,
     server: EventServer,
-    fact_config: tuple[dict, str],
 ):
     """Child forked from seeded parent in container should inherit identity."""
-    if not _is_identity_supported(fact_config):
-        pytest.skip(
-            'identity BPF hook not available (no stackrox_fact_identity metric)'
-        )
     assert test_container.id is not None
     fut = '/container-dir/fork_prop.txt'
 
     # Bash process has the identity env, and it should be inherited to the child
-    # echo via BPF fork hook. The fork must happen in the seeded cgroup.
+    # touch via BPF fork hook. The fork must happen in the seeded cgroup.
     test_container.exec_run(
-        f"bash -c 'echo hi > {fut} & wait'",
+        f"bash -c 'touch {fut} & wait'",
         environment={
             'STACKROX_USER_NAME': TEST_USER,
             'STACKROX_USER_UID': TEST_UID,
         },
     )
 
-    expected = Event(
-        process=Process.in_container(
-            exe_path='/usr/bin/bash',
-            args=f"bash -c 'echo hi > {fut} & wait'",
-            name='bash',
-            container_id=test_container.id[:12],  # type: ignore[union-attr]
-            username=TEST_USER,
-            k8s_uid=TEST_UID,
-        ),
-        event_type=EventType.CREATION,
-        file=fut,
-        host_path='',
-    )
-    server.wait_events([expected])
+    expected = [
+        Event(
+            process=_expected_touch_in_container(test_container, fut),
+            event_type=EventType.CREATION,
+            file=fut,
+            host_path='',
+        )
+    ]
+    server.wait_events(expected)
 
 
 def test_identity_survives_exec(
     test_container: docker.models.containers.Container,
     server: EventServer,
-    fact_config: tuple[dict, str],
 ):
-    """Identity should survive a second exec in the same cgroup.
+    """
+    Identity should survive a second exec in the same cgroup.
 
     Seeded parent execs a child that no longer has STACKROX vars; BPF
     preserves the launching identity for intra-cgroup execs so the child's
     file event still carries the original identity.
     """
-    if not _is_identity_supported(fact_config):
-        pytest.skip(
-            'identity BPF hook not available (no stackrox_fact_identity metric)'
-        )
     assert test_container.id is not None
     fut = '/container-dir/survives_exec.txt'
 
@@ -193,9 +199,7 @@ def test_identity_survives_exec(
     )
 
     expected = Event(
-        process=_expected_touch_in_container(
-            test_container, fut, username=TEST_USER, k8s_uid=TEST_UID
-        ),
+        process=_expected_touch_in_container(test_container, fut),
         event_type=EventType.CREATION,
         file=fut,
         host_path='',
@@ -206,13 +210,8 @@ def test_identity_survives_exec(
 def test_identity_partial_env_not_seeded(
     test_container: docker.models.containers.Container,
     server: EventServer,
-    fact_config: tuple[dict, str],
 ):
     """Only one of the two env vars should not seed identity."""
-    if not _is_identity_supported(fact_config):
-        pytest.skip(
-            'identity BPF hook not available (no stackrox_fact_identity metric)'
-        )
     assert test_container.id is not None
 
     fut1 = '/container-dir/partial1.txt'
@@ -273,7 +272,6 @@ def test_identity_empty_values_not_seeded(
 def test_identity_overwrite_protection(
     test_container: docker.models.containers.Container,
     server: EventServer,
-    fact_config: tuple[dict, str],
 ):
     """Once seeded, intra-cgroup execs must not overwrite identity.
 
@@ -281,10 +279,6 @@ def test_identity_overwrite_protection(
     STACKROX_USER_* vars in the same cgroup must not replace the stored
     identity.
     """
-    if not _is_identity_supported(fact_config):
-        pytest.skip(
-            'identity BPF hook not available (no stackrox_fact_identity metric)'
-        )
     assert test_container.id is not None
     fut = '/container-dir/overwrite.txt'
 
@@ -301,9 +295,7 @@ def test_identity_overwrite_protection(
     )
 
     expected = Event(
-        process=_expected_touch_in_container(
-            test_container, fut, username=TEST_USER, k8s_uid=TEST_UID
-        ),
+        process=_expected_touch_in_container(test_container, fut),
         event_type=EventType.CREATION,
         file=fut,
         host_path='',
