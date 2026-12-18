@@ -83,6 +83,20 @@ def pytest_generate_tests(metafunc: pytest.Metafunc):
         metafunc.parametrize('server', modes, indirect=True)
 
 
+def _skip_user_correlation(items: list[pytest.Item]):
+    skip_marker = pytest.mark.skip(reason='not running user-correlation tests')
+    for item in items:
+        if item.get_closest_marker('user_correlation'):
+            item.add_marker(skip_marker)
+
+
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+):
+    if not config.getoption('--user-correlation'):
+        _skip_user_correlation(items)
+
+
 @pytest.fixture
 def server(request: pytest.FixtureRequest):
     """
@@ -191,9 +205,15 @@ def fact_config(
 
 
 @pytest.fixture
+def test_container_image() -> str:
+    return 'quay.io/fedora/fedora:43'
+
+
+@pytest.fixture
 def test_container(
     request: pytest.FixtureRequest,
     docker_client: docker.DockerClient,
+    test_container_image: str,
     monitored_dir: str,
     ignored_dir: str,
 ):
@@ -201,7 +221,7 @@ def test_container(
     Run a container for triggering events in.
     """
     container = docker_client.containers.run(
-        'quay.io/fedora/fedora:43',
+        test_container_image,
         detach=True,
         tty=True,
         volumes={
@@ -346,4 +366,10 @@ def pytest_addoption(parser: pytest.Parser):
         '--no-local-builds',
         action='store_true',
         help='Do not build test containers locally',
+    )
+    parser.addoption(
+        '--user-correlation',
+        action='store_true',
+        default=False,
+        help='Run tests that require the user-correlation feature',
     )
