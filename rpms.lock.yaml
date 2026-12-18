@@ -130,13 +130,13 @@ arches:
     name: glibc-devel
     evr: 2.34-290.el9_9.3
     sourcerpm: glibc-2.34-290.el9_9.3.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/appstream/os/Packages/k/kernel-headers-5.14.0-741.36.1.el9_9.aarch64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/appstream/os/Packages/k/kernel-headers-5.14.0-741.37.1.el9_9.aarch64.rpm
     repoid: rhel-9-for-aarch64-appstream-rpms
-    size: 2814309
-    checksum: sha256:0727e2db66ddd3dc33c62dcc899f7485be945a0e2522fd5cd1b83595f2dbfe82
+    size: 2824505
+    checksum: sha256:bef4f3f4104b7ec1e1c58d25ddf2e1be226574fdc023f43a9938783659cd1c3f
     name: kernel-headers
-    evr: 5.14.0-741.36.1.el9_9
-    sourcerpm: kernel-5.14.0-741.36.1.el9_9.src.rpm
+    evr: 5.14.0-741.37.1.el9_9
+    sourcerpm: kernel-5.14.0-741.37.1.el9_9.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/appstream/os/Packages/l/libasan-11.5.0-17.el9_9.aarch64.rpm
     repoid: rhel-9-for-aarch64-appstream-rpms
     size: 411765
@@ -928,13 +928,13 @@ arches:
     name: libxcrypt
     evr: 4.4.18-3.el9
     sourcerpm: libxcrypt-4.4.18-3.el9.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/l/libxml2-2.9.13-18.el9_9.1.aarch64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/l/libxml2-2.9.13-18.el9_9.2.aarch64.rpm
     repoid: rhel-9-for-aarch64-baseos-rpms
-    size: 754859
-    checksum: sha256:96e2dd02ea5cfce8b3a12c21f6f1274e23acd5d408a677c49be17e6900e37f27
+    size: 755445
+    checksum: sha256:f968c0a13d04f9eeb1870bd7395c2d104bd9634f882640839d205e0d13c14c09
     name: libxml2
-    evr: 2.9.13-18.el9_9.1
-    sourcerpm: libxml2-2.9.13-18.el9_9.1.src.rpm
+    evr: 2.9.13-18.el9_9.2
+    sourcerpm: libxml2-2.9.13-18.el9_9.2.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/l/libzstd-1.5.5-1.el9_9.1.aarch64.rpm
     repoid: rhel-9-for-aarch64-baseos-rpms
     size: 286478
@@ -1464,13 +1464,13 @@ arches:
     name: glibc-headers
     evr: 2.34-290.el9_9.3
     sourcerpm: glibc-2.34-290.el9_9.3.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/appstream/os/Packages/k/kernel-headers-5.14.0-741.36.1.el9_9.x86_64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/appstream/os/Packages/k/kernel-headers-5.14.0-741.37.1.el9_9.x86_64.rpm
     repoid: rhel-9-for-x86_64-appstream-rpms
-    size: 2853585
-    checksum: sha256:d7eab66e18112ea4054abf3b37471c9b68462714204363393bf00ef0ca9b9e96
+    size: 2863789
+    checksum: sha256:eec874a5fb77d3359dc21c02a5f1934b06bc1e93229370d29ce7f53f4070b6c4
     name: kernel-headers
-    evr: 5.14.0-741.36.1.el9_9
-    sourcerpm: kernel-5.14.0-741.36.1.el9_9.src.rpm
+    evr: 5.14.0-741.37.1.el9_9
+    sourcerpm: kernel-5.14.0-741.37.1.el9_9.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/appstream/os/Packages/l/libmpc-1.2.1-4.el9.x86_64.rpm
     repoid: rhel-9-for-x86_64-appstream-rpms
     size: 66075
@@ -2255,13 +2255,13 @@ arches:
     name: libxcrypt
     evr: 4.4.18-3.el9
     sourcerpm: libxcrypt-4.4.18-3.el9.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/l/libxml2-2.9.13-18.el9_9.1.x86_64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/l/libxml2-2.9.13-18.el9_9.2.x86_64.rpm
     repoid: rhel-9-for-x86_64-baseos-rpms
-    size: 772877
-    checksum: sha256:3de03b2b546cdc40ecfae4e5c3174593f550b3811f157a5d99fbe1c8cb863632
+    size: 773412
+    checksum: sha256:78275ec8bf025ce37f5fe57d10c50b696c188c4cde312225c3dfb1b42640dfd7
     name: libxml2
-    evr: 2.9.13-18.el9_9.1
-    sourcerpm: libxml2-2.9.13-18.el9_9.1.src.rpm
+    evr: 2.9.13-18.el9_9.2
+    sourcerpm: libxml2-2.9.13-18.el9_9.2.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/l/libzstd-1.5.5-1.el9_9.1.x86_64.rpm
     repoid: rhel-9-for-x86_64-baseos-rpms
     size: 307630
