@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import pwd
 import string
 from enum import Enum
 from re import Pattern
@@ -65,6 +66,13 @@ ACL_TAG_MASK = 5
 ACL_TAG_OTHER = 6
 
 
+def _username_for_uid(uid: int) -> str:
+    try:
+        return pwd.getpwuid(uid).pw_name
+    except KeyError:
+        return str(uid)
+
+
 class Process:
     """
     Represents a process with its attributes.
@@ -80,6 +88,8 @@ class Process:
         name: str,
         container_id: str,
         loginuid: int,
+        username: str | None = None,
+        k8s_uid: str | None = None,
     ):
         self.pid: int | None = pid
         self._uid: int = uid
@@ -89,6 +99,11 @@ class Process:
         self.name: str = name
         self._container_id: str = container_id
         self._loginuid: int = loginuid
+        self._username: str = (
+            username if username is not None else _username_for_uid(uid)
+        )
+        # Normalise empty string to None for absent identity.
+        self._k8s_uid: str | None = k8s_uid if k8s_uid else None
 
     @classmethod
     def from_proc(cls, pid: int | None = None):
@@ -130,6 +145,8 @@ class Process:
         with open(os.path.join(proc_dir, 'loginuid')) as f:
             loginuid = int(f.read())
 
+        username = _username_for_uid(uid)
+
         return Process(
             pid=pid,
             uid=uid,
@@ -139,6 +156,7 @@ class Process:
             name=name,
             container_id=container_id,
             loginuid=loginuid,
+            username=username,
         )
 
     @classmethod
@@ -148,7 +166,13 @@ class Process:
         args: str,
         name: str,
         container_id: str,
+        username: str | None = None,
+        k8s_uid: str | None = None,
     ):
+        # Default container uid 0 maps to root; allow override for
+        # identity tests.
+        if username is None:
+            username = _username_for_uid(0)
         return Process(
             pid=None,
             uid=0,
@@ -158,6 +182,8 @@ class Process:
             args=args,
             name=name,
             container_id=container_id,
+            username=username,
+            k8s_uid=k8s_uid,
         )
 
     @property
@@ -175,6 +201,14 @@ class Process:
     @property
     def loginuid(self) -> int:
         return self._loginuid
+
+    @property
+    def username(self) -> str:
+        return self._username
+
+    @property
+    def k8s_uid(self) -> str | None:
+        return self._k8s_uid
 
     def diff(self, other: Process) -> dict | None:
         """
@@ -205,6 +239,8 @@ class Process:
             other.container_id,
         )
         Event._diff_field(diff, 'loginuid', self.loginuid, other.loginuid)
+        Event._diff_field(diff, 'username', self.username, other.username)
+        Event._diff_field(diff, 'k8s_uid', self.k8s_uid, other.k8s_uid)
 
         return diff if diff else None
 
@@ -214,7 +250,8 @@ class Process:
             f'Process(uid={self.uid}, gid={self.gid}, pid={self.pid}, '
             f'exe_path={self.exe_path}, args={self.args}, '
             f'name={self.name}, container_id={self.container_id}, '
-            f'loginuid={self.loginuid})'
+            f'loginuid={self.loginuid}, username={self.username}, '
+            f'k8s_uid={self.k8s_uid})'
         )
 
 
