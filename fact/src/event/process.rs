@@ -10,6 +10,8 @@ use uuid::Uuid;
 
 use crate::host_info;
 
+#[cfg(feature = "user-correlation")]
+use super::slice_to_string_lossy;
 use super::{sanitize_d_path, slice_to_string};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -62,13 +64,13 @@ pub struct Process {
     exe_path: PathBuf,
     container_id: Option<String>,
     uid: u32,
-    #[serde(skip_deserializing)]
-    username: &'static str,
+    username: String,
     gid: u32,
     login_uid: u32,
     pid: u32,
     in_root_mount_ns: bool,
     lineage: Vec<Lineage>,
+    k8s_uid: Option<String>,
 }
 
 impl Process {
@@ -98,12 +100,13 @@ impl Process {
             exe_path,
             container_id,
             uid,
-            username: "",
+            username: String::new(),
             gid,
             login_uid,
             pid,
             in_root_mount_ns,
             lineage: vec![],
+            k8s_uid: None,
         }
     }
 
@@ -174,7 +177,23 @@ impl TryFrom<process_t> for Process {
             converted_args.push(arg);
         }
 
-        let username = host_info::get_username(value.uid);
+        #[cfg(feature = "user-correlation")]
+        let (username, k8s_uid) = {
+            let kernel_uid = slice_to_string_lossy(&value.identity.uid);
+            let kernel_uid = (!kernel_uid.is_empty()).then(|| kernel_uid.into_owned());
+            let kernel_username = slice_to_string_lossy(&value.identity.username);
+
+            let username = if !kernel_username.is_empty() {
+                kernel_username.into_owned()
+            } else {
+                host_info::get_username(value.uid).to_owned()
+            };
+
+            (username, kernel_uid)
+        };
+
+        #[cfg(not(feature = "user-correlation"))]
+        let (username, k8s_uid) = { (host_info::get_username(value.uid).to_owned(), None) };
 
         Ok(Process {
             comm,
@@ -188,6 +207,7 @@ impl TryFrom<process_t> for Process {
             pid: value.pid,
             in_root_mount_ns,
             lineage,
+            k8s_uid,
         })
     }
 }
@@ -206,6 +226,7 @@ impl From<Process> for fact_api::ProcessSignal {
             pid,
             in_root_mount_ns,
             lineage,
+            ..
         } = value;
 
         let container_id = container_id.unwrap_or("".to_string());
@@ -232,7 +253,7 @@ impl From<Process> for fact_api::ProcessSignal {
                 .map(fact_api::process_signal::LineageInfo::from)
                 .collect(),
             login_uid,
-            username: username.to_owned(),
+            username,
             in_root_mount_ns,
         }
     }
@@ -271,6 +292,9 @@ impl From<Process> for opentelemetry::logs::AnyValue {
 
         if let Some(container_id) = value.container_id {
             map.insert("container_id".into(), container_id.into());
+        }
+        if let Some(k8s_uid) = value.k8s_uid {
+            map.insert("k8s_uid".into(), k8s_uid.into());
         }
 
         AnyValue::Map(Box::new(map))
