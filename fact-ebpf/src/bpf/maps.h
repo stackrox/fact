@@ -190,6 +190,7 @@ __always_inline static struct identity_scratch_t* get_identity_scratch() {
 struct task_identity_value_t {
   identity_t identity;
   uint64_t creator_cgroup;
+  bool creator_is_newcomer;
 };
 
 struct {
