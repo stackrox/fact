@@ -27,34 +27,38 @@
 #  define IDENTITY_MAX_STRINGS 256
 #  define IDENTITY_MAX_ENV_SIZE (IDENTITY_PAGE_SIZE * IDENTITY_MAX_PAGES)
 
+__always_inline static void identity_clear(identity_t* identity) {
+  identity->username[0] = '\0';
+  identity->uid[0] = '\0';
+}
+
+__always_inline static bool identity_is_empty(identity_t* identity) {
+  return identity->username[0] == '\0' && identity->uid[0] == '\0';
+}
+
 // Returns true if the task entered a new cgroup at exec.
 //
 // Prevents intra-cgroup execs from forging identity. Fails closed.
-__always_inline static bool identity_is_entering_cgroup(struct task_struct* task,
-                                                        struct metrics_by_hook_t* metrics) {
+__always_inline static bool identity_needs_scan(
+    struct task_struct* task,
+    struct task_identity_value_t* id_value) {
   struct cgroup* own_cgroup = task_memory_cgroup(task);
   if (own_cgroup == NULL) {
-    metrics->ignored++;
     return false;
   }
   // Creator cgroup is recorded at fork and survives reparenting
   // (parent exit rewrites real_parent to the reaper in a different
   // cgroup without the child moving). A differing current
   // parent alone is not trusted for pre-existing tasks.
-  struct task_identity_value_t* creator_val = bpf_task_storage_get(&task_identity, task, 0, 0);
-  if (creator_val == NULL || creator_val->creator_cgroup == 0) {
-    metrics->ignored++;
+  if (id_value == NULL || id_value->creator_cgroup == 0) {
     return false;
   }
-  bool is_entry = creator_val->creator_cgroup != (uint64_t)own_cgroup;
-  if (!is_entry) {
-    metrics->ignored++;
-  }
-  return is_entry;
-}
 
-__always_inline static bool identity_is_empty(identity_t* identity) {
-  return identity->username[0] == '\0' && identity->uid[0] == '\0';
+  if (id_value->creator_cgroup != (uint64_t)own_cgroup || id_value->creator_is_newcomer) {
+    return identity_is_empty(&id_value->identity);
+  }
+
+  return false;
 }
 
 // Transfers the creator cgroup from parent to child.
@@ -71,6 +75,10 @@ __always_inline static void identity_record_creator(struct task_struct* child, s
     return;
   }
   storage->creator_cgroup = parent_cgroup;
+
+  struct task_identity_value_t* parent_storage = bpf_task_storage_get(&task_identity, parent, 0, 0);
+  storage->creator_is_newcomer = parent_storage != NULL && parent_storage->creator_cgroup != 0 &&
+                                 parent_storage->creator_cgroup != parent_cgroup;
 }
 
 __always_inline static bool identity_scan_done(const struct identity_scan_t* scan) {

@@ -736,32 +736,25 @@ int BPF_PROG(trace_sched_process_exec) {
   metrics->total++;
 
   struct task_struct* task = bpf_get_current_task_btf();
-  if (!identity_is_entering_cgroup(task, metrics)) {
-    metrics->ignored++;
-    return 0;
-  }
-
-  // Preserve the launching identity: once a task is seeded, later
-  // intra-cgroup execs must not overwrite it, even if parent and child
-  // remain in different cgroups across multiple execs.
   struct task_identity_value_t* id_value = bpf_task_storage_get(&task_identity, task, 0, 0);
-  if (id_value != NULL && !identity_is_empty(&id_value->identity)) {
-    metrics->ignored++;
-    return 0;
-  }
 
-  id_value = bpf_task_storage_get(&task_identity, task, 0, BPF_LOCAL_STORAGE_GET_F_CREATE);
   if (id_value == NULL) {
     metrics->error++;
     return 0;
   }
 
+  if (!identity_needs_scan(task, id_value)) {
+    metrics->ignored++;
+    return 0;
+  }
+
   if (!identity_scan_env(&id_value->identity, metrics)) {
-    bpf_task_storage_delete(&task_identity, task);
+    identity_clear(&id_value->identity);
     return 0;
   }
 
   metrics->added++;
+  id_value->creator_is_newcomer = 0;
   return 0;
 }
 
