@@ -25,7 +25,7 @@ tokio = { version = "=1.54.2", default-features = false, features = [
     "net",
     "signal",
 ] }
-tonic = { version = "=0.14.10" }
+tonic = { version = "=0.14.11" }
 
 [profile.release]
 debug = "line-tables-only"
