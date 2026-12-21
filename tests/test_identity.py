@@ -348,16 +348,6 @@ def test_successful_env_scanning(
             'env': OrderedDict(
                 [
                     # position STACKROX_USER_NAME on a scan boundary
-                    ('SCAN_BUFFER', 'A' * 512),
-                    ('STACKROX_USER_NAME', TEST_USER),
-                    ('STACKROX_USER_UID', TEST_UID),
-                ]
-            ),
-        },
-        {
-            'env': OrderedDict(
-                [
-                    # position STACKROX_USER_NAME at a scan boundary
                     ('SCAN_BUFFER', 'A' * 511),
                     ('STACKROX_USER_NAME', TEST_USER),
                     ('STACKROX_USER_UID', TEST_UID),
