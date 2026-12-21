@@ -21,6 +21,9 @@ from event import Event, EventType, Process
 from server import EventServer
 from utils import get_metric_value
 
+from collections import OrderedDict
+
+
 # mark allows us to skip these tests when --user-correlation isn't set
 pytestmark = pytest.mark.user_correlation
 
@@ -301,3 +304,130 @@ def test_identity_overwrite_protection(
         host_path='',
     )
     server.wait_events([expected])
+
+
+def test_successful_env_scanning(
+    test_container: docker.models.containers.Container,
+    server: EventServer,
+):
+    env_test_file = '/container-dir/env-scan.txt'
+
+    # Test cases for situations where a successful scan is expected.
+    # ordered dicts are used to ensure environment layout where appropriate
+    test_cases = (
+        {
+            # testing env var truncation
+            'env': {
+                'STACKROX_USER_NAME': 'A' * 256,
+                'STACKROX_USER_UID': 'B' * 128,
+            },
+            'username': 'A' * 127,
+            'uid': 'B' * 63,
+        },
+        {
+            'env': OrderedDict(
+                [
+                    # position STACKROX_USER_NAME over a page boundary
+                    ('PAGE_BUFFER', 'A' * (4096 - 20)),
+                    ('STACKROX_USER_NAME', TEST_USER),
+                    ('STACKROX_USER_UID', TEST_UID),
+                ]
+            ),
+        },
+        {
+            'env': OrderedDict(
+                [
+                    # position STACKROX_USER_NAME over a scan boundary
+                    ('SCAN_BUFFER', 'A' * (512 - 20)),
+                    ('STACKROX_USER_NAME', TEST_USER),
+                    ('STACKROX_USER_UID', TEST_UID),
+                ]
+            ),
+        },
+        {
+            'env': OrderedDict(
+                [
+                    # position STACKROX_USER_NAME on a scan boundary
+                    ('SCAN_BUFFER', 'A' * 512),
+                    ('STACKROX_USER_NAME', TEST_USER),
+                    ('STACKROX_USER_UID', TEST_UID),
+                ]
+            ),
+        },
+        {
+            'env': OrderedDict(
+                [
+                    # position STACKROX_USER_NAME at a scan boundary
+                    ('SCAN_BUFFER', 'A' * 511),
+                    ('STACKROX_USER_NAME', TEST_USER),
+                    ('STACKROX_USER_UID', TEST_UID),
+                ]
+            ),
+        },
+        {
+            'env': {
+                'STACKROX_USER_NAME': 'contains=equals',
+                'STACKROX_USER_UID': 'contains=equals',
+            },
+            'username': 'contains=equals',
+            'uid': 'contains=equals',
+        },
+        {
+            'env': OrderedDict(
+                [
+                    ('LONG_ONE', 'A' * 1024),
+                    ('LONG_TWO', 'B' * 1024),
+                    ('STACKROX_USER_NAME', TEST_USER),
+                    ('STACKROX_USER_UID', TEST_UID),
+                ]
+            )
+        },
+        {
+            # env size > 16K
+            'env': OrderedDict(
+                [
+                    ('HUGE_ONE', 'A' * 8196),
+                    ('STACKROX_USER_NAME', TEST_USER),
+                    ('STACKROX_USER_UID', TEST_UID),
+                    ('HUGE_TWO', 'B' * 8196),
+                ]
+            ),
+        },
+    )
+
+    def construct_command(env, file):
+        """
+        We need to guarantee env order and layout, which we can't do if we pass
+        the vars to the container.exec_run function (docker works, podman doesn't)
+
+        By using env -i we can guarantee the layout to verify env scanning behavior
+        and edge cases.
+        """
+        cmd_str = ['env', '-i']
+        for k, v in env.items():
+            cmd_str.append(f'{k}={v}')
+
+        cmd_str.extend(['touch', file])
+        return ' '.join(cmd_str)
+
+    expected = [
+        Event(
+            process=_expected_touch_in_container(
+                test_container,
+                env_test_file + str(i),
+                tc.get('username', TEST_USER),
+                tc.get('uid', TEST_UID),
+            ),
+            event_type=EventType.CREATION,
+            file=env_test_file + str(i),
+            host_path='',
+        )
+        for i, tc in enumerate(test_cases)
+    ]
+
+    for i, tc in enumerate(test_cases):
+        assert test_container.exec_run(
+            construct_command(tc['env'], env_test_file + str(i))
+        )
+
+    server.wait_events(expected)
