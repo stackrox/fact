@@ -527,6 +527,7 @@ fn parsing() {
             hotreload: false
             scan_interval: 60
             replay: /some/path.jsonl
+            user_correlation: true
             "#,
             FactConfig {
                 paths: [PathBuf::from("/etc")].as_slice().try_into().unwrap(),
@@ -581,6 +582,7 @@ fn parsing() {
                 hotreload: Some(false),
                 scan_interval: Some(Duration::from_secs(60)),
                 replay: Some(PathBuf::from("/some/path.jsonl")),
+                user_correlation: Some(true),
             },
         ),
     ];

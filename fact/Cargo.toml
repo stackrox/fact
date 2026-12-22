@@ -57,4 +57,3 @@ path = "src/main.rs"
 [features]
 bpf-test = []
 otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp"]
-user-correlation = ["fact-ebpf/user-correlation"]

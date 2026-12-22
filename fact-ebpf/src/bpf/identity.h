@@ -11,21 +11,16 @@
 #include <bpf/bpf_core_read.h>
 // clang-format on
 
-// Most of the user correlation is here, including maps. Primarily this is to
-// avoid spreading the feature across lots of files. Can be spread out if this
-// becomes an always-enabled feature.
-#ifdef FACT_USER_CORRELATION
-
 // TODO(ROX-40378): make env vars configurable.
-#  define IDENTITY_NAME_PREFIX "STACKROX_USER_NAME="
-#  define IDENTITY_UID_PREFIX "STACKROX_USER_UID="
-#  define IDENTITY_NAME_PREFIX_LEN (sizeof(IDENTITY_NAME_PREFIX) - 1)
-#  define IDENTITY_UID_PREFIX_LEN (sizeof(IDENTITY_UID_PREFIX) - 1)
+#define IDENTITY_NAME_PREFIX "STACKROX_USER_NAME="
+#define IDENTITY_UID_PREFIX "STACKROX_USER_UID="
+#define IDENTITY_NAME_PREFIX_LEN (sizeof(IDENTITY_NAME_PREFIX) - 1)
+#define IDENTITY_UID_PREFIX_LEN (sizeof(IDENTITY_UID_PREFIX) - 1)
 
-#  define IDENTITY_PAGE_SIZE 4096
-#  define IDENTITY_MAX_PAGES 4
-#  define IDENTITY_MAX_STRINGS 256
-#  define IDENTITY_MAX_ENV_SIZE (IDENTITY_PAGE_SIZE * IDENTITY_MAX_PAGES)
+#define IDENTITY_PAGE_SIZE 4096
+#define IDENTITY_MAX_PAGES 4
+#define IDENTITY_MAX_STRINGS 256
+#define IDENTITY_MAX_ENV_SIZE (IDENTITY_PAGE_SIZE * IDENTITY_MAX_PAGES)
 
 __always_inline static void identity_clear(identity_t* identity) {
   identity->username[0] = '\0';
@@ -264,5 +259,3 @@ __always_inline static void identity_fill(process_t* p) {
   }
   bpf_task_release(leader);
 }
-
-#endif

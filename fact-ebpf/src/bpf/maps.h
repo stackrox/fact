@@ -157,8 +157,6 @@ __always_inline static struct metrics_t* get_metrics() {
 
 uint64_t host_mount_ns;
 
-#ifdef FACT_USER_CORRELATION
-
 #define IDENTITY_BUF_SIZE 512
 
 struct identity_scan_t {
@@ -200,6 +198,5 @@ struct {
   __uint(max_entries, 0);
   __uint(map_flags, BPF_F_NO_PREALLOC);
 } task_identity SEC(".maps");
-#endif
 
 // clang-format on

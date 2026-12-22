@@ -148,7 +148,7 @@ impl FactConfig {
     }
 
     pub fn user_correlation(&self) -> bool {
-        self.user_correlation.unwrap_or(true)
+        self.user_correlation.unwrap_or(false)
     }
 
     #[cfg(test)]

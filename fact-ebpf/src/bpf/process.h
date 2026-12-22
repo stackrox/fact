@@ -163,9 +163,7 @@ __always_inline static int64_t process_fill(process_t* p, bool use_bpf_d_path) {
 
   p->in_root_mount_ns = get_mount_ns() == host_mount_ns;
 
-#ifdef FACT_USER_CORRELATION
   identity_fill(p);
-#endif
 
   process_fill_lineage(p, use_bpf_d_path);
 

@@ -83,20 +83,6 @@ def pytest_generate_tests(metafunc: pytest.Metafunc):
         metafunc.parametrize('server', modes, indirect=True)
 
 
-def _skip_user_correlation(items: list[pytest.Item]):
-    skip_marker = pytest.mark.skip(reason='not running user-correlation tests')
-    for item in items:
-        if item.get_closest_marker('user_correlation'):
-            item.add_marker(skip_marker)
-
-
-def pytest_collection_modifyitems(
-    config: pytest.Config, items: list[pytest.Item]
-):
-    if not config.getoption('--user-correlation'):
-        _skip_user_correlation(items)
-
-
 @pytest.fixture
 def server(request: pytest.FixtureRequest):
     """
@@ -180,6 +166,7 @@ def fact_config(
         },
         'json': True,
         'scan_interval': 0,
+        'user_correlation': True,
     }
 
     if server.output_mode == 'otlp':

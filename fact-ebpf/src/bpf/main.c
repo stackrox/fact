@@ -715,7 +715,6 @@ error:
   return 0;
 }
 
-#ifdef FACT_USER_CORRELATION
 // Identity capture at exec. sched_process_exec fires after the exec has
 // completed: current is the thread-group leader and current->mm holds
 // the final env_start/env_end bounds. Task storage survives exec, so an
@@ -822,4 +821,3 @@ int BPF_PROG(trace_sched_process_fork, struct task_struct* parent, struct task_s
   metrics->added++;
   return 0;
 }
-#endif
