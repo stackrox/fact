@@ -48,6 +48,7 @@ pub struct FactConfig {
     hotreload: Option<bool>,
     scan_interval: Option<Duration>,
     replay: Option<PathBuf>,
+    user_correlation: Option<bool>,
 }
 
 impl FactConfig {
@@ -87,6 +88,10 @@ impl FactConfig {
         static CLI_ARGS: LazyLock<FactConfig> = LazyLock::new(|| FactCli::parse().into_config());
         config.update(&CLI_ARGS);
 
+        // resolve enabled programs after updating config from all sources,
+        // to respect precedence
+        config.resolve_enabled_programs();
+
         Ok(config)
     }
 
@@ -116,6 +121,10 @@ impl FactConfig {
         if let Some(replay) = from.replay.as_deref() {
             self.replay = Some(replay.to_path_buf());
         }
+
+        if let Some(user_correlation) = from.user_correlation {
+            self.user_correlation = Some(user_correlation);
+        }
     }
 
     pub fn skip_pre_flight(&self) -> bool {
@@ -138,9 +147,25 @@ impl FactConfig {
         self.replay.as_deref()
     }
 
+    pub fn user_correlation(&self) -> bool {
+        self.user_correlation.unwrap_or(true)
+    }
+
     #[cfg(test)]
     pub fn set_paths(&mut self, paths: &[PathBuf]) {
         self.paths = paths.try_into().expect("Invalid paths");
+    }
+
+    fn resolve_enabled_programs(&mut self) {
+        let correlation = self.user_correlation();
+        for prog in ["sched_process_exec", "sched_process_fork"] {
+            self.bpf
+                .programs
+                .entry(prog.to_owned())
+                .or_insert(BpfProgConfig {
+                    enabled: Some(correlation),
+                });
+        }
     }
 }
 
@@ -235,6 +260,12 @@ impl TryFrom<Vec<Yaml>> for FactConfig {
                         bail!("replay field has incorrect type: {v:?}")
                     };
                     config.replay = Some(PathBuf::from(replay));
+                }
+                "user_correlation" => {
+                    let Some(b) = v.as_bool() else {
+                        bail!("user_correlation has wrong type: {v:?}");
+                    };
+                    config.user_correlation = Some(b);
                 }
                 name => bail!("Invalid field '{name}' with value: {v:?}"),
             }
@@ -1005,6 +1036,16 @@ pub struct FactCli {
     /// events for profiling purposes (e.g. valgrind, DHAT).
     #[arg(long, env = "FACT_REPLAY")]
     replay: Option<PathBuf>,
+
+    /// Whether events should be attributed to the user who performed them
+    #[arg(
+        long,
+        overrides_with = "no_user_correlation",
+        env = "FACT_USER_CORRELATION"
+    )]
+    user_correlation: bool,
+    #[arg(long, overrides_with = "user_correlation", hide(true))]
+    no_user_correlation: bool,
 }
 
 impl FactCli {
@@ -1051,6 +1092,7 @@ impl FactCli {
             hotreload: resolve_bool_arg(self.hotreload, self.no_hotreload),
             scan_interval: self.scan_interval,
             replay: self.replay.clone(),
+            user_correlation: resolve_bool_arg(self.user_correlation, self.no_user_correlation),
         }
     }
 }

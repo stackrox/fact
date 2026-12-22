@@ -484,6 +484,15 @@ fn parsing() {
         ),
         (
             r#"
+            user_correlation: false
+            "#,
+            FactConfig {
+                user_correlation: Some(false),
+                ..Default::default()
+            },
+        ),
+        (
+            r#"
             paths:
             - /etc
             otel:
@@ -2031,6 +2040,7 @@ fn update() {
                 hotreload: Some(true),
                 scan_interval: Some(Duration::from_secs(30)),
                 replay: None,
+                user_correlation: None,
             },
             FactConfig {
                 paths: [PathBuf::from("/etc")].as_slice().try_into().unwrap(),
@@ -2079,6 +2089,7 @@ fn update() {
                 hotreload: Some(false),
                 scan_interval: Some(Duration::from_secs(60)),
                 replay: None,
+                user_correlation: None,
             },
         ),
     ];
@@ -2121,6 +2132,7 @@ fn defaults() {
     assert_eq!(config.otel.endpoint(), None);
     assert_eq!(config.scan_interval(), Duration::from_secs(30));
     assert!(config.replay().is_none());
+    assert!(!config.user_correlation());
 }
 
 #[test]
