@@ -24,9 +24,6 @@ image:
 image-otel: CARGO_ARGS = --features otel
 image-otel: image
 
-image-user-correlation: CARGO_ARGS = --features=user-correlation
-image-user-correlation: image
-
 licenses:THIRD_PARTY_LICENSES.html
 
 THIRD_PARTY_LICENSES.html:Cargo.lock
@@ -61,4 +58,4 @@ format:
 	make -C fact-ebpf format
 	ruff format tests/
 
-.PHONY: tag mock-server integration-tests image image-otel image-user-correlation image-name licenses coverage lint clean
+.PHONY: tag mock-server integration-tests image image-otel image-name licenses coverage lint clean

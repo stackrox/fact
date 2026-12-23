@@ -30,8 +30,6 @@ typedef struct lineage_t {
 #define IDENTITY_UID_MAX 64
 
 // Identity scraped from the STACKROX_USER_{NAME,UID} environment variables.
-// Always present so Rust can use `cfg!(feature = "user-correlation")`
-// without `#[cfg]` field guards.
 typedef struct identity_t {
   char username[IDENTITY_USERNAME_MAX];
   char uid[IDENTITY_UID_MAX];
@@ -50,10 +48,8 @@ typedef struct process_t {
   lineage_t lineage[LINEAGE_MAX];
   unsigned int lineage_len;
   char in_root_mount_ns;
-#ifdef FACT_USER_CORRELATION
   // Identity copied from task storage at event time; zeroed if unseeded.
   identity_t identity;
-#endif
 } process_t;
 
 typedef struct inode_key_t {
@@ -218,10 +214,8 @@ struct metrics_t {
   struct metrics_by_hook_t sb_umount;
   struct metrics_by_hook_t move_mount;
   struct metrics_by_hook_t path_symlink;
-#ifdef FACT_USER_CORRELATION
   // Exec: cgroup gate, env scan, task_storage write.
   struct metrics_by_hook_t identity;
   // Fork propagation: parent identity fetch + child storage write.
   struct metrics_by_hook_t identity_fork;
-#endif  // FACT_USER_CORRELATION
 };

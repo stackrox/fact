@@ -22,9 +22,6 @@ import pytest
 from event import Event, EventType, Process
 from server import EventServer
 
-# mark allows us to skip these tests when --user-correlation isn't set
-pytestmark = pytest.mark.user_correlation
-
 TEST_USER = 'testuser'
 TEST_UID = 'abc-123-def-456'
 

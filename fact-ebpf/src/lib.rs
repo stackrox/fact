@@ -181,7 +181,6 @@ impl<'de> Deserialize<'de> for inode_key_t {
 
 unsafe impl Pod for inode_key_t {}
 
-#[cfg(feature = "user-correlation")]
 unsafe impl Pod for identity_t {}
 
 impl Default for monitored_t {
@@ -312,9 +311,7 @@ impl_metrics_t!(
     sb_umount,
     move_mount,
     path_symlink,
-    #[cfg(feature = "user-correlation")]
     identity,
-    #[cfg(feature = "user-correlation")]
     identity_fork,
 );
 

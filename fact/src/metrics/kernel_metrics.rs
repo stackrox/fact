@@ -88,8 +88,6 @@ define_kernel_metrics!(
     sb_umount,
     move_mount,
     path_symlink,
-    #[cfg(feature = "user-correlation")]
     identity,
-    #[cfg(feature = "user-correlation")]
     identity_fork,
 );

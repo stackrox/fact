@@ -30,8 +30,6 @@ fn compile_bpf(out_dir: &Path) -> anyhow::Result<()> {
 
         let mut cmd = Command::new("clang");
         cmd.args(base_args);
-        #[cfg(feature = "user-correlation")]
-        cmd.arg("-DFACT_USER_CORRELATION");
         match cmd
             .arg(format!("src/bpf/{name}.c"))
             .args(["-o", &obj])
@@ -57,8 +55,6 @@ fn generate_bindings(out_dir: &Path) -> anyhow::Result<()> {
             is_bitfield: false,
             is_global: false,
         });
-    #[cfg(feature = "user-correlation")]
-    let builder = builder.clang_arg("-DFACT_USER_CORRELATION");
     let bindings = builder.generate().context("Failed to generate bindings")?;
     bindings
         .write_to_file(out_dir.join("bindings.rs"))
