@@ -38,7 +38,7 @@ jobs:
     - name: Authenticate with GCP
       uses: 'google-github-actions/auth@v2'
       with:
-        credentials_json: '${{ secrets.GOOGLE_CREDENTIALS_COLLECTOR_CI_VM_SVC_ACCT }}'
+        credentials_json: '${{ secrets.GOOGLE_CREDENTIALS_FACT_CI }}'
 
     - name: Setup GCP
       uses: 'google-github-actions/setup-gcloud@v2'
@@ -63,6 +63,7 @@ jobs:
         cat << EOF > vars.yml
         ---
         job_id: ${JOB_ID}
+        gcp_network_name: fact-ci
         fact:
           version: ${{ inputs.version }}
         workdir: ${{ github.workspace }}
