@@ -47,7 +47,7 @@ jobs:
     - name: Authenticate with GCP
       uses: 'google-github-actions/auth@v2'
       with:
-        credentials_json: '${{ secrets.GOOGLE_CREDENTIALS_COLLECTOR_CI_VM_SVC_ACCT }}'
+        credentials_json: '${{ secrets.GOOGLE_CREDENTIALS_FACT_CI }}'
 
     - name: Setup GCP
       uses: 'google-github-actions/setup-gcloud@v2'
@@ -78,6 +78,7 @@ jobs:
         cat << EOF > vars.yml
         ---
         job_id: ${JOB_ID}
+        gcp_network_name: fact-ci
         fact:
           image: ${FACT_IMAGE_NAME}
           version: ${FACT_VERSION}
@@ -94,10 +95,16 @@ jobs:
         EOF
 
     - name: Create Test VMs
-      # Looks like Collector ansible create-benchmark-vms has hardcoded list
-      # of vms to create, hence piggy back on create-ci-vms
+      # Collector's create-benchmark-vms has a hardcoded list of VMs, so use
+      # the integration-tests playbook with vars.yml (for gcp_network_name).
+      env:
+        ANSIBLE_CONFIG: "${{ github.workspace }}/collector/ansible/ansible.cfg"
       run: |
-        make -C "./collector/ansible" create-ci-vms
+        ansible-playbook \
+          -i "${GITHUB_WORKSPACE}/collector/ansible/ci" \
+          -e @vars.yml \
+          --tags setup,provision \
+          "${GITHUB_WORKSPACE}/collector/ansible/integration-tests.yml"
 
     - name: Run the tests
       run: |
