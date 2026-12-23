@@ -6,7 +6,6 @@
 #include "vmlinux.h"
 
 #include <bpf/bpf_helpers.h>
-#include <bpf/bpf_core_read.h>
 
 /**
  * Helper struct with buffers for various operations
@@ -171,20 +170,16 @@ struct identity_scan_t {
   char buf[IDENTITY_BUF_SIZE];
 };
 
-struct identity_scratch_t {
-  struct identity_scan_t scan;
-};
-
 struct {
   __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
   __type(key, __u32);
-  __type(value, struct identity_scratch_t);
+  __type(value, struct identity_scan_t);
   __uint(max_entries, 1);
-} identity_scratch SEC(".maps");
+} identity_scan SEC(".maps");
 
-__always_inline static struct identity_scratch_t* get_identity_scratch() {
+__always_inline static struct identity_scan_t* get_identity_scan() {
   unsigned int zero = 0;
-  return bpf_map_lookup_elem(&identity_scratch, &zero);
+  return bpf_map_lookup_elem(&identity_scan, &zero);
 }
 
 struct task_identity_value_t {

@@ -42,15 +42,16 @@ __always_inline static bool identity_is_empty(identity_t* identity) {
 __always_inline static bool identity_needs_scan(
     struct task_struct* task,
     struct task_identity_value_t* id_value) {
-  struct cgroup* own_cgroup = task_memory_cgroup(task);
-  if (own_cgroup == NULL) {
-    return false;
-  }
   // Creator cgroup is recorded at fork and survives reparenting
   // (parent exit rewrites real_parent to the reaper in a different
   // cgroup without the child moving). A differing current
   // parent alone is not trusted for pre-existing tasks.
   if (id_value == NULL || id_value->creator_cgroup == 0) {
+    return false;
+  }
+
+  struct cgroup* own_cgroup = task_memory_cgroup(task);
+  if (own_cgroup == NULL) {
     return false;
   }
 
@@ -85,27 +86,48 @@ __always_inline static bool identity_scan_done(const struct identity_scan_t* sca
   return scan->found_username && scan->found_uid;
 }
 
+__always_inline static bool identity_try_match_single(
+    char* buf,
+    uint32_t buf_max,
+    char* prefix,
+    uint32_t prefix_len,
+    struct identity_scan_t* scan,
+    uint32_t len) {
+  // if the string has the prefix
+  if (len >= prefix_len && bpf_strncmp(scan->buf, prefix_len, prefix) == 0) {
+    // and it's not empty
+    if (len > prefix_len && scan->buf[prefix_len] != '\0') {
+      // record the value
+      bpf_probe_read_str(buf, buf_max, &(scan->buf[prefix_len]));
+      return true;
+    }
+  }
+  return false;
+}
+
 // Attempt to match the username and uid prefixes against the given string
 // copies them into the per-task identity
 __always_inline static void identity_try_match_env(identity_t* identity,
                                                    struct identity_scan_t* scan,
                                                    uint32_t len) {
   if (!scan->found_username) {
-    if (len >= IDENTITY_NAME_PREFIX_LEN &&
-        bpf_strncmp(scan->buf, IDENTITY_NAME_PREFIX_LEN, IDENTITY_NAME_PREFIX) == 0) {
-      if (len > IDENTITY_NAME_PREFIX_LEN && scan->buf[IDENTITY_NAME_PREFIX_LEN] != '\0') {
-        bpf_probe_read_str(identity->username, IDENTITY_USERNAME_MAX, &(scan->buf[IDENTITY_NAME_PREFIX_LEN]));
-        scan->found_username = true;
-      }
+    if (identity_try_match_single(
+            identity->username,
+            IDENTITY_USERNAME_MAX,
+            IDENTITY_NAME_PREFIX,
+            IDENTITY_NAME_PREFIX_LEN,
+            scan, len)) {
+      scan->found_username = true;
     }
   }
   if (!scan->found_uid) {
-    if (len >= IDENTITY_UID_PREFIX_LEN &&
-        bpf_strncmp(scan->buf, IDENTITY_UID_PREFIX_LEN, IDENTITY_UID_PREFIX) == 0) {
-      if (len > IDENTITY_UID_PREFIX_LEN && scan->buf[IDENTITY_UID_PREFIX_LEN] != '\0') {
-        bpf_probe_read_str(identity->uid, IDENTITY_UID_MAX, &(scan->buf[IDENTITY_UID_PREFIX_LEN]));
-        scan->found_uid = true;
-      }
+    if (identity_try_match_single(
+            identity->uid,
+            IDENTITY_UID_MAX,
+            IDENTITY_UID_PREFIX,
+            IDENTITY_UID_PREFIX_LEN,
+            scan, len)) {
+      scan->found_uid = true;
     }
   }
 }
@@ -128,7 +150,7 @@ __always_inline static bool identity_resolve_str_addr(const struct identity_scan
 
 // Advance the scan to the next string, with verifier-appeasing bounds checks.
 // len includes the terminating NUL (bpf_probe_read_user_str semantics), so
-// adv == len moves to the next NUL-separated entry.
+// adv = len moves to the next NUL-separated entry.
 __always_inline static bool identity_advance(struct identity_scan_t* scan, uint32_t len,
                                              unsigned long env_len) {
   uint32_t off = scan->off;
@@ -145,25 +167,26 @@ __always_inline static bool identity_advance(struct identity_scan_t* scan, uint3
 }
 
 struct identity_loop_ctx {
-  struct identity_scratch_t* scratch;
+  struct identity_scan_t* scan;
   struct identity_t* identity;
 };
 
-// Scan env one string at a time. Loop context contains the scratch buffer
+// Scan env one string at a time. Loop context contains the scan buffer
 // and a pointer to the task identity
 //
 // This is a bpf_loop callback, so offsets and addresses are validated for
 // each iteration.
 static long identity_scan_env_str(uint32_t idx, void* ctx) {
   struct identity_loop_ctx* loop_ctx = (struct identity_loop_ctx*)ctx;
-  struct identity_scratch_t* s = loop_ctx->scratch;
-  if (s == NULL) {
+  struct identity_scan_t* scan = loop_ctx->scan;
+  if (scan == NULL) {
     return 1;
   }
-  struct identity_scan_t* scan = &s->scan;
+
   if (identity_scan_done(scan)) {
     return 1;
   }
+
   if (idx >= IDENTITY_MAX_PAGES * IDENTITY_MAX_STRINGS) {
     return 1;
   }
@@ -220,27 +243,27 @@ __always_inline static bool identity_scan_env(identity_t* identity,
     return false;
   }
 
-  struct identity_scratch_t* s = get_identity_scratch();
-  if (s == NULL) {
+  struct identity_scan_t* scan = get_identity_scan();
+  if (scan == NULL) {
     metrics->error++;
     return false;
   }
 
-  s->scan.env_start = env_start;
-  s->scan.env_end = env_end;
-  s->scan.found_username = false;
-  s->scan.found_uid = false;
-  s->scan.off = 0;
-  s->scan.in_truncation = 0;
+  scan->env_start = env_start;
+  scan->env_end = env_end;
+  scan->found_username = false;
+  scan->found_uid = false;
+  scan->off = 0;
+  scan->in_truncation = 0;
 
   struct identity_loop_ctx stack_ctx = {
-      s,
+      scan,
       identity,
   };
 
   bpf_loop(IDENTITY_MAX_PAGES * IDENTITY_MAX_STRINGS, identity_scan_env_str, &stack_ctx, 0);
 
-  if (!identity_scan_done(&s->scan)) {
+  if (!identity_scan_done(scan)) {
     metrics->ignored++;
     return false;
   }

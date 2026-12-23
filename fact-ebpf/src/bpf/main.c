@@ -36,9 +36,9 @@ char _license[] SEC("license") = "Dual MIT/GPL";
 #define __CAT(t, a) t a
 #define __ARG(t, a) a
 
-#define FACT_BPF_PROG(hook, n, args...)                             \
+#define FACT_PROG(sec, hook, n, args...)                            \
   static __always_inline int _handle_##hook(__MAP(n, __CAT, args)); \
-  SEC("lsm/" STRINGIFY(hook))                                       \
+  SEC(sec "/" STRINGIFY(hook))                                      \
   int BPF_PROG(trace_##hook, __MAP(n, __CAT, args)) {               \
     if (bpf_ksym_exists(bpf_preempt_disable)) {                     \
       bpf_preempt_disable();                                        \
@@ -52,12 +52,38 @@ char _license[] SEC("license") = "Dual MIT/GPL";
   }                                                                 \
   static __always_inline int _handle_##hook(__MAP(n, __CAT, args))
 
+#define FACT_BPF_PROG(hook, n, args...) FACT_PROG("lsm", hook, n, args)
+#define FACT_TP_BPF_PROG(hook, n, args...) FACT_PROG("tp_btf", hook, n, args)
+
 #define FACT_BPF_PROG1(hook, args...) FACT_BPF_PROG(hook, 1, args)
 #define FACT_BPF_PROG2(hook, args...) FACT_BPF_PROG(hook, 2, args)
 #define FACT_BPF_PROG3(hook, args...) FACT_BPF_PROG(hook, 3, args)
 #define FACT_BPF_PROG4(hook, args...) FACT_BPF_PROG(hook, 4, args)
 #define FACT_BPF_PROG5(hook, args...) FACT_BPF_PROG(hook, 5, args)
 #define FACT_BPF_PROG6(hook, args...) FACT_BPF_PROG(hook, 6, args)
+
+#define FACT_TP_BPF_PROG0(hook)                    \
+  static __always_inline int _handle_##hook(void); \
+  SEC("tp_btf/" STRINGIFY(hook))                   \
+  int BPF_PROG(trace_##hook) {                     \
+    if (bpf_ksym_exists(bpf_preempt_disable)) {    \
+      bpf_preempt_disable();                       \
+    }                                              \
+    int res = _handle_##hook();                    \
+                                                   \
+    if (bpf_ksym_exists(bpf_preempt_enable)) {     \
+      bpf_preempt_enable();                        \
+    }                                              \
+    return res;                                    \
+  }                                                \
+  static __always_inline int _handle_##hook(void)
+
+#define FACT_TP_BPF_PROG1(hook, args...) FACT_TP_BPF_PROG(hook, 1, args)
+#define FACT_TP_BPF_PROG2(hook, args...) FACT_TP_BPF_PROG(hook, 2, args)
+#define FACT_TP_BPF_PROG3(hook, args...) FACT_TP_BPF_PROG(hook, 3, args)
+#define FACT_TP_BPF_PROG4(hook, args...) FACT_TP_BPF_PROG(hook, 4, args)
+#define FACT_TP_BPF_PROG5(hook, args...) FACT_TP_BPF_PROG(hook, 5, args)
+#define FACT_TP_BPF_PROG6(hook, args...) FACT_TP_BPF_PROG(hook, 6, args)
 
 FACT_BPF_PROG1(file_open, struct file*, file) {
   struct metrics_t* m = get_metrics();
@@ -720,11 +746,8 @@ error:
 // completed: current is the thread-group leader and current->mm holds
 // the final env_start/env_end bounds. Task storage survives exec, so an
 // environment without the identity variables leaves any existing identity
-// in place and env-stripping wrappers keep the tree colour. These are
-// plain BTF tracepoint programs, not LSM hooks: FACT_BPF_PROG wraps
-// handlers in bpf_preempt_disable and must not be used here.
-SEC("tp_btf/sched_process_exec")
-int BPF_PROG(trace_sched_process_exec) {
+// in place and env-stripping wrappers keep the tree colour.
+FACT_TP_BPF_PROG0(sched_process_exec) {
   struct metrics_t* all_metrics = get_metrics();
   if (all_metrics == NULL) {
     return 0;
@@ -775,8 +798,7 @@ __always_inline static struct task_struct* safe_acquire_leader(struct task_struc
 // promoted to leader and the old leader's storage is released without
 // transfer, so we also copy identity to threads that may become leaders;
 // unseeded trees keep no storage at all.
-SEC("tp_btf/sched_process_fork")
-int BPF_PROG(trace_sched_process_fork, struct task_struct* parent, struct task_struct* child) {
+FACT_TP_BPF_PROG2(sched_process_fork, struct task_struct*, parent, struct task_struct*, child) {
   struct metrics_t* all_metrics = get_metrics();
   if (all_metrics == NULL) {
     return 0;

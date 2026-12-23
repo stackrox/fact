@@ -10,8 +10,6 @@ use uuid::Uuid;
 
 use crate::host_info;
 
-#[cfg(feature = "user-correlation")]
-use super::slice_to_string_lossy;
 use super::{sanitize_d_path, slice_to_string};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -179,12 +177,13 @@ impl TryFrom<process_t> for Process {
 
         #[cfg(feature = "user-correlation")]
         let (username, k8s_uid) = {
-            let kernel_uid = slice_to_string_lossy(&value.identity.uid);
-            let kernel_uid = (!kernel_uid.is_empty()).then(|| kernel_uid.into_owned());
-            let kernel_username = slice_to_string_lossy(&value.identity.username);
+            let kernel_uid = slice_to_string(&value.identity.uid).unwrap_or("".to_owned());
+            let kernel_uid = (!kernel_uid.is_empty()).then_some(kernel_uid);
+            let kernel_username =
+                slice_to_string(&value.identity.username).unwrap_or("".to_owned());
 
             let username = if !kernel_username.is_empty() {
-                kernel_username.into_owned()
+                kernel_username
             } else {
                 host_info::get_username(value.uid).to_owned()
             };
