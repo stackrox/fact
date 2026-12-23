@@ -181,6 +181,9 @@ impl<'de> Deserialize<'de> for inode_key_t {
 
 unsafe impl Pod for inode_key_t {}
 
+#[cfg(feature = "user-correlation")]
+unsafe impl Pod for identity_t {}
+
 impl Default for monitored_t {
     fn default() -> Self {
         monitored_t::NOT_MONITORED
@@ -280,10 +283,13 @@ impl KernelMetric for metrics_d_instantiate_t {
 }
 
 macro_rules! impl_metrics_t {
-    ($($hook:ident),+ $(,)?) => {
+    ($($(#[$meta:meta])? $hook:ident),+ $(,)?) => {
         impl metrics_t {
             pub fn accumulate(mut self, other: &metrics_t) -> metrics_t {
-                $(self.$hook = self.$hook.accumulate(&other.$hook);)+
+                $(
+                    $(#[$meta])?
+                    { self.$hook = self.$hook.accumulate(&other.$hook); }
+                )+
                 self
             }
         }
@@ -306,6 +312,10 @@ impl_metrics_t!(
     sb_umount,
     move_mount,
     path_symlink,
+    #[cfg(feature = "user-correlation")]
+    identity,
+    #[cfg(feature = "user-correlation")]
+    identity_fork,
 );
 
 unsafe impl Pod for metrics_t {}
