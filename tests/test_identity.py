@@ -14,15 +14,13 @@ never trigger fact_store_identity.
 
 from __future__ import annotations
 
+from collections import OrderedDict
+
 import docker.models.containers
 import pytest
 
 from event import Event, EventType, Process
 from server import EventServer
-from utils import get_metric_value
-
-from collections import OrderedDict
-
 
 # mark allows us to skip these tests when --user-correlation isn't set
 pytestmark = pytest.mark.user_correlation
@@ -387,11 +385,12 @@ def test_successful_env_scanning(
 
     def construct_command(env, file):
         """
-        We need to guarantee env order and layout, which we can't do if we pass
-        the vars to the container.exec_run function (docker works, podman doesn't)
+        We need to guarantee env order and layout, which we can't do if we
+        pass the vars to the container.exec_run function. docker works,
+        podman doesn't.
 
-        By using env -i we can guarantee the layout to verify env scanning behavior
-        and edge cases.
+        By using env -i we can guarantee the layout to verify env scanning
+        behavior and edge cases.
         """
         cmd_str = ['env', '-i']
         for k, v in env.items():
