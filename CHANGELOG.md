@@ -8,6 +8,7 @@ possible include a PR number for easier tracking.
 
 * ROX-40263: support BtfTracePoint programs in the BPF loader
 * ROX-40264: capture the launching user's identity at process exec via STACKROX_USER_* environment seeding
+* ROX-40266: resolve identity details into event output (k8s uid via ProcessSignal.k8s_info)
 
 ## 0.4.0
 

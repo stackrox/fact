@@ -226,7 +226,7 @@ impl From<Process> for fact_api::ProcessSignal {
             pid,
             in_root_mount_ns,
             lineage,
-            ..
+            k8s_uid,
         } = value;
 
         let container_id = container_id.unwrap_or("".to_string());
@@ -236,6 +236,10 @@ impl From<Process> for fact_api::ProcessSignal {
         let Ok(args) = shlex::try_join(args.iter().map(|s| s.as_str())) else {
             unreachable!();
         };
+
+        let k8s_info = k8s_uid
+            .filter(|s| !s.is_empty())
+            .map(|uid| fact_api::K8sInfo { uid });
 
         Self {
             id: Uuid::new_v4().to_string(),
@@ -255,6 +259,7 @@ impl From<Process> for fact_api::ProcessSignal {
             login_uid,
             username,
             in_root_mount_ns,
+            k8s_info,
         }
     }
 }
