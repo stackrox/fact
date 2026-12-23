@@ -1,6 +1,6 @@
-FROM registry.access.redhat.com/ubi9/ubi-micro@sha256:9a20f9b755ac6d976f5259bc482b244d61afc340fd3b435f4465d5b4c7ba6d50 AS ubi-micro-base
+FROM registry.access.redhat.com/ubi9/ubi-micro@sha256:1e9b608b3cc00106edbb51b396c9cc4abd7f390b1bec3dbff769afd14ec12d03 AS ubi-micro-base
 
-FROM registry.access.redhat.com/ubi9/ubi@sha256:74ca8632a1b3464c19ba51a1c3570c6fc0f44e2559c4a2509ac6eec8e6a9c160 AS package_installer
+FROM registry.access.redhat.com/ubi9/ubi@sha256:a4b526ded4838f37fb5a3dc14ff242e61444b765ca261caf7ce8a40061f476d5 AS package_installer
 
 COPY --from=ubi-micro-base / /out/
 
@@ -19,7 +19,7 @@ RUN dnf install -y \
     dnf clean all --installroot=/out/ && \
     rm -rf /out/var/cache/dnf /out/var/cache/yum
 
-FROM registry.access.redhat.com/ubi9/ubi@sha256:74ca8632a1b3464c19ba51a1c3570c6fc0f44e2559c4a2509ac6eec8e6a9c160 AS builder
+FROM registry.access.redhat.com/ubi9/ubi@sha256:a4b526ded4838f37fb5a3dc14ff242e61444b765ca261caf7ce8a40061f476d5 AS builder
 
 ARG FACT_TAG
 RUN echo "Checking required FACT_TAG"; [[ "${FACT_TAG}" != "" ]]
