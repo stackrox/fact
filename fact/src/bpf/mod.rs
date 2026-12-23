@@ -4,7 +4,7 @@ use anyhow::{Context, bail};
 use aya::{
     Btf, Ebpf,
     maps::{HashMap, LpmTrie, MapData, PerCpuArray, RingBuf},
-    programs::{Program, lsm::LsmLink, tp_btf::BtfTracePointLink, trace_point::TracePointLink},
+    programs::{Program, lsm::LsmLink, tp_btf::BtfTracePointLink},
 };
 use checks::Checks;
 use libc::c_char;
@@ -229,7 +229,6 @@ impl Bpf {
             match prog {
                 Program::Lsm(prog) => prog.load(hook, btf)?,
                 Program::BtfTracePoint(prog) => prog.load(hook, btf)?,
-                Program::TracePoint(prog) => prog.load()?,
                 u => unimplemented!("{u:?}"),
             };
         }
@@ -237,7 +236,7 @@ impl Bpf {
     }
 
     /// Attaches the supplied BPF program if it is loaded into the kernel.
-    fn attach_prog(name: &str, prog: &mut Program) -> Result<ProgLink, BpfAttachError> {
+    fn attach_prog(prog: &mut Program) -> Result<ProgLink, BpfAttachError> {
         match prog {
             Program::Lsm(prog) if prog.fd().is_ok() => {
                 let link_id = prog.attach()?;
@@ -247,19 +246,7 @@ impl Bpf {
                 let link_id = prog.attach()?;
                 Ok(ProgLink::BtfTracePoint(prog.take_link(link_id)?))
             }
-            Program::TracePoint(prog) if prog.fd().is_ok() => {
-                let hook = name.strip_prefix("trace_").unwrap_or(name);
-                let (category, event) = if let Some((cat, _)) = hook.split_once('_') {
-                    (cat, hook)
-                } else {
-                    (hook, hook)
-                };
-                let link_id = prog.attach(category, event)?;
-                Ok(ProgLink::TracePoint(prog.take_link(link_id)?))
-            }
-            Program::Lsm(_) | Program::BtfTracePoint(_) | Program::TracePoint(_) => {
-                Err(BpfAttachError::NotLoaded)
-            }
+            Program::Lsm(_) | Program::BtfTracePoint(_) => Err(BpfAttachError::NotLoaded),
             u => unimplemented!("{u:?}"),
         }
     }
@@ -273,7 +260,7 @@ impl Bpf {
         self.links = self
             .obj
             .programs_mut()
-            .filter_map(|(name, prog)| match Bpf::attach_prog(name, prog) {
+            .filter_map(|(_, prog)| match Bpf::attach_prog(prog) {
                 Ok(link) => Some(Ok(link)),
                 Err(BpfAttachError::NotLoaded) => None,
                 Err(e) => Some(Err(e)),
@@ -386,7 +373,6 @@ impl Bpf {
 enum ProgLink {
     Lsm(LsmLink),
     BtfTracePoint(BtfTracePointLink),
-    TracePoint(TracePointLink),
 }
 
 #[derive(thiserror::Error, Debug)]

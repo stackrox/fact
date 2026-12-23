@@ -14,9 +14,6 @@
     cgroupns_mode: host
     pid_mode: host
     privileged: true
-    volumes:
-      - /sys/kernel/debug:/sys/kernel/debug:ro,rslave
-      - /sys/kernel/tracing:/sys/kernel/tracing:ro,rslave
   register:
     test_result
 

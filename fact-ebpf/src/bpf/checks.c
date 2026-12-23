@@ -19,3 +19,8 @@ int BPF_PROG(check_inode_set_acl, struct mnt_idmap* idmap, struct dentry* dentry
              struct posix_acl* kacl) {
   return 0;
 }
+
+SEC("tp_btf/sched_process_exec")
+int BPF_PROG(check_tp_btf_sched_process_exec) {
+  return 0;
+}

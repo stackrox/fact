@@ -213,8 +213,8 @@ static long identity_scan_env_str(uint32_t idx, void* ctx) {
 __always_inline static bool identity_scan_env(identity_t* identity,
                                               struct metrics_by_hook_t* metrics) {
   struct task_struct* task = bpf_get_current_task_btf();
-  unsigned long env_start = (unsigned long)BPF_CORE_READ(task, mm, env_start);
-  unsigned long env_end = (unsigned long)BPF_CORE_READ(task, mm, env_end);
+  unsigned long env_start = (unsigned long)task->mm->env_start;
+  unsigned long env_end = (unsigned long)task->mm->env_end;
   if (env_start == 0 || env_end <= env_start) {
     metrics->ignored++;
     return false;
