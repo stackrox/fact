@@ -130,13 +130,13 @@ arches:
     name: glibc-devel
     evr: 2.34-290.el9_9.3
     sourcerpm: glibc-2.34-290.el9_9.3.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/appstream/os/Packages/k/kernel-headers-5.14.0-741.36.1.el9_9.aarch64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/appstream/os/Packages/k/kernel-headers-5.14.0-741.38.1.el9_9.aarch64.rpm
     repoid: rhel-9-for-aarch64-appstream-rpms
-    size: 2814309
-    checksum: sha256:0727e2db66ddd3dc33c62dcc899f7485be945a0e2522fd5cd1b83595f2dbfe82
+    size: 2830849
+    checksum: sha256:5d5f3e543ade95344ba3b89ce694036645aee781e162730d78aa46ad2d7f0d8b
     name: kernel-headers
-    evr: 5.14.0-741.36.1.el9_9
-    sourcerpm: kernel-5.14.0-741.36.1.el9_9.src.rpm
+    evr: 5.14.0-741.38.1.el9_9
+    sourcerpm: kernel-5.14.0-741.38.1.el9_9.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/appstream/os/Packages/l/libasan-11.5.0-17.el9_9.aarch64.rpm
     repoid: rhel-9-for-aarch64-appstream-rpms
     size: 411765
@@ -1208,48 +1208,48 @@ arches:
     name: setup
     evr: 2.13.7-10.el9
     sourcerpm: setup-2.13.7-10.el9.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/s/shadow-utils-4.9-17.el9.aarch64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/s/shadow-utils-4.9-17.el9_9.1.aarch64.rpm
     repoid: rhel-9-for-aarch64-baseos-rpms
-    size: 1250325
-    checksum: sha256:1e2060d80d65bf1dbd3db195b10cad4dca823fbb01b55ef14ce389919ef13676
+    size: 1251718
+    checksum: sha256:85a6326bb1158b41dd4c7382dcd59aba658eca9cc7d544791810dd651ae41ffd
     name: shadow-utils
-    evr: 2:4.9-17.el9
-    sourcerpm: shadow-utils-4.9-17.el9.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/s/sqlite-libs-3.34.1-12.el9_9.aarch64.rpm
+    evr: 2:4.9-17.el9_9.1
+    sourcerpm: shadow-utils-4.9-17.el9_9.1.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/s/sqlite-libs-3.34.1-13.el9_9.aarch64.rpm
     repoid: rhel-9-for-aarch64-baseos-rpms
-    size: 660781
-    checksum: sha256:0ba39a53b41a3d55359f92bda9f01ec76d725684ee17416afd174bc6bd1e7a5b
+    size: 661514
+    checksum: sha256:74dd36184de34dba276dc347e3cc81f8d31c7274e6660dbbcfcb57664da1ee2b
     name: sqlite-libs
-    evr: 3.34.1-12.el9_9
-    sourcerpm: sqlite-3.34.1-12.el9_9.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/s/systemd-252-79.el9_9.1.aarch64.rpm
+    evr: 3.34.1-13.el9_9
+    sourcerpm: sqlite-3.34.1-13.el9_9.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/s/systemd-252-79.el9_9.4.aarch64.rpm
     repoid: rhel-9-for-aarch64-baseos-rpms
-    size: 4147496
-    checksum: sha256:a7dc6e637c8454b0f2ad1184c1ff8c521e7f2f79dfa92fcd881a7c39eba2c577
+    size: 4149891
+    checksum: sha256:4bc305f1ee1f153c5905147c9572b26830d1c98a6613498ab9e2ece67dc33760
     name: systemd
-    evr: 252-79.el9_9.1
-    sourcerpm: systemd-252-79.el9_9.1.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/s/systemd-libs-252-79.el9_9.1.aarch64.rpm
+    evr: 252-79.el9_9.4
+    sourcerpm: systemd-252-79.el9_9.4.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/s/systemd-libs-252-79.el9_9.4.aarch64.rpm
     repoid: rhel-9-for-aarch64-baseos-rpms
-    size: 630510
-    checksum: sha256:885f7c5c0d724b93f5f6e0646135e45de1b7ded1845497061112fe3d8e75adc6
+    size: 631347
+    checksum: sha256:f4f77c1077d3e9266db47216862da95cb468de9d91c549058404197d6c11845d
     name: systemd-libs
-    evr: 252-79.el9_9.1
-    sourcerpm: systemd-252-79.el9_9.1.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/s/systemd-pam-252-79.el9_9.1.aarch64.rpm
+    evr: 252-79.el9_9.4
+    sourcerpm: systemd-252-79.el9_9.4.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/s/systemd-pam-252-79.el9_9.4.aarch64.rpm
     repoid: rhel-9-for-aarch64-baseos-rpms
-    size: 248855
-    checksum: sha256:72f0c60a89b659a2d674fcc6d82026fa7d2c913cfc26b03a52065bd0e77e6220
+    size: 249691
+    checksum: sha256:09ae57cc4cb9f7d97a91e4273e6ac203b60dd9923d9ef697e30269cdf21b1e8b
     name: systemd-pam
-    evr: 252-79.el9_9.1
-    sourcerpm: systemd-252-79.el9_9.1.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/s/systemd-rpm-macros-252-79.el9_9.1.noarch.rpm
+    evr: 252-79.el9_9.4
+    sourcerpm: systemd-252-79.el9_9.4.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/s/systemd-rpm-macros-252-79.el9_9.4.noarch.rpm
     repoid: rhel-9-for-aarch64-baseos-rpms
-    size: 41813
-    checksum: sha256:07f7baa81b0ba437650f222813b0e8f316914d1b06440fa83b819a8c7e4bef6d
+    size: 42620
+    checksum: sha256:482d0c0694644aff72d0066fd8b195128306189cc1873cedef855b74d2c21d44
     name: systemd-rpm-macros
-    evr: 252-79.el9_9.1
-    sourcerpm: systemd-252-79.el9_9.1.src.rpm
+    evr: 252-79.el9_9.4
+    sourcerpm: systemd-252-79.el9_9.4.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/t/tar-1.34-13.el9_8.aarch64.rpm
     repoid: rhel-9-for-aarch64-baseos-rpms
     size: 909271
@@ -1464,13 +1464,13 @@ arches:
     name: glibc-headers
     evr: 2.34-290.el9_9.3
     sourcerpm: glibc-2.34-290.el9_9.3.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/appstream/os/Packages/k/kernel-headers-5.14.0-741.36.1.el9_9.x86_64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/appstream/os/Packages/k/kernel-headers-5.14.0-741.38.1.el9_9.x86_64.rpm
     repoid: rhel-9-for-x86_64-appstream-rpms
-    size: 2853585
-    checksum: sha256:d7eab66e18112ea4054abf3b37471c9b68462714204363393bf00ef0ca9b9e96
+    size: 2870113
+    checksum: sha256:c3f75624ea4d69e64f48c68d12e87b415d53e504e0b20d2c4e184bc761a5c79e
     name: kernel-headers
-    evr: 5.14.0-741.36.1.el9_9
-    sourcerpm: kernel-5.14.0-741.36.1.el9_9.src.rpm
+    evr: 5.14.0-741.38.1.el9_9
+    sourcerpm: kernel-5.14.0-741.38.1.el9_9.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/appstream/os/Packages/l/libmpc-1.2.1-4.el9.x86_64.rpm
     repoid: rhel-9-for-x86_64-appstream-rpms
     size: 66075
@@ -2535,48 +2535,48 @@ arches:
     name: setup
     evr: 2.13.7-10.el9
     sourcerpm: setup-2.13.7-10.el9.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/s/shadow-utils-4.9-17.el9.x86_64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/s/shadow-utils-4.9-17.el9_9.1.x86_64.rpm
     repoid: rhel-9-for-x86_64-baseos-rpms
-    size: 1257492
-    checksum: sha256:20d9b56db16127b6513e89b74bad7e0da401d01d0b86327d1b1dce51cbd003f4
+    size: 1255940
+    checksum: sha256:70985920650edca3af71a85c5f03a623a13e8c98adc0e42bf3962d6ccc188968
     name: shadow-utils
-    evr: 2:4.9-17.el9
-    sourcerpm: shadow-utils-4.9-17.el9.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/s/sqlite-libs-3.34.1-12.el9_9.x86_64.rpm
+    evr: 2:4.9-17.el9_9.1
+    sourcerpm: shadow-utils-4.9-17.el9_9.1.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/s/sqlite-libs-3.34.1-13.el9_9.x86_64.rpm
     repoid: rhel-9-for-x86_64-baseos-rpms
-    size: 665692
-    checksum: sha256:05db28a5bed8569e71f3a9259451c59f4c224238708e440ee7b93f06425d2529
+    size: 666679
+    checksum: sha256:9f6bdd5ce5baba81c12a3e2dd7eaff26fa5c4c33a15045a1d5606d434f24c70a
     name: sqlite-libs
-    evr: 3.34.1-12.el9_9
-    sourcerpm: sqlite-3.34.1-12.el9_9.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/s/systemd-252-79.el9_9.1.x86_64.rpm
+    evr: 3.34.1-13.el9_9
+    sourcerpm: sqlite-3.34.1-13.el9_9.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/s/systemd-252-79.el9_9.4.x86_64.rpm
     repoid: rhel-9-for-x86_64-baseos-rpms
-    size: 4396903
-    checksum: sha256:38f36d12bf8ff4a0b75d503913742efc4630dff2ef96dc09e29dd89d4fd557b3
+    size: 4399890
+    checksum: sha256:3d8518a380b1819c138afa1e2df2b133ac03945871646fcbfdb2f2dbd6b9e306
     name: systemd
-    evr: 252-79.el9_9.1
-    sourcerpm: systemd-252-79.el9_9.1.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/s/systemd-libs-252-79.el9_9.1.x86_64.rpm
+    evr: 252-79.el9_9.4
+    sourcerpm: systemd-252-79.el9_9.4.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/s/systemd-libs-252-79.el9_9.4.x86_64.rpm
     repoid: rhel-9-for-x86_64-baseos-rpms
-    size: 663424
-    checksum: sha256:f10bd3bbb1280cef3830d0b341e12a61de15e2a8d53444e3d19af714f631ccfe
+    size: 664127
+    checksum: sha256:67fa6e044faa715b8f05215bd9a47b267d5df593102c1f666790db4bceb1417d
     name: systemd-libs
-    evr: 252-79.el9_9.1
-    sourcerpm: systemd-252-79.el9_9.1.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/s/systemd-pam-252-79.el9_9.1.x86_64.rpm
+    evr: 252-79.el9_9.4
+    sourcerpm: systemd-252-79.el9_9.4.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/s/systemd-pam-252-79.el9_9.4.x86_64.rpm
     repoid: rhel-9-for-x86_64-baseos-rpms
-    size: 259347
-    checksum: sha256:3a7ae96e4a9445b824a104f0ba7c8f74e681774b110f698964c8351c24d27977
+    size: 259881
+    checksum: sha256:a98b1b58f0e3050266223f89298ac80115775ac801890ef196fa63c7ca788ae4
     name: systemd-pam
-    evr: 252-79.el9_9.1
-    sourcerpm: systemd-252-79.el9_9.1.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/s/systemd-rpm-macros-252-79.el9_9.1.noarch.rpm
+    evr: 252-79.el9_9.4
+    sourcerpm: systemd-252-79.el9_9.4.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/s/systemd-rpm-macros-252-79.el9_9.4.noarch.rpm
     repoid: rhel-9-for-x86_64-baseos-rpms
-    size: 41813
-    checksum: sha256:07f7baa81b0ba437650f222813b0e8f316914d1b06440fa83b819a8c7e4bef6d
+    size: 42620
+    checksum: sha256:482d0c0694644aff72d0066fd8b195128306189cc1873cedef855b74d2c21d44
     name: systemd-rpm-macros
-    evr: 252-79.el9_9.1
-    sourcerpm: systemd-252-79.el9_9.1.src.rpm
+    evr: 252-79.el9_9.4
+    sourcerpm: systemd-252-79.el9_9.4.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/t/tar-1.34-13.el9_8.x86_64.rpm
     repoid: rhel-9-for-x86_64-baseos-rpms
     size: 914200
