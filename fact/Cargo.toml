@@ -17,7 +17,7 @@ hyper-util = { version = "=0.1.22", default-features = false }
 libc = { workspace = true }
 log = { version = "=0.4.35", default-features = false }
 native-tls = { version = "=0.2.18", features = ["alpn"] }
-openssl = "=0.10.82"
+openssl = "=0.10.83"
 tonic = { workspace = true }
 tokio = { workspace = true }
 tokio-native-tls = "=0.3.1"
@@ -27,7 +27,7 @@ prost = { workspace = true }
 prost-types = { workspace = true }
 serde = { workspace = true }
 serde_json = "=1.0.157"
-uuid = { version = "=1.29.3", features = ["v4"] }
+uuid = { version = "=1.30.0", features = ["v4"] }
 yaml-rust2 = "=0.13.2"
 
 fact-api = { path = "../fact-api" }

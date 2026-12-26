@@ -13,11 +13,11 @@ license = "MIT OR Apache-2.0"
 [workspace.dependencies]
 anyhow = { version = "=1.0.105", default-features = false, features = ["std", "backtrace"] }
 aya = { version = "=0.14.0", default-features = false }
-libc = { version = "=0.2.191", default-features = false }
+libc = { version = "=0.2.192", default-features = false }
 prost = "=0.14.6"
 prost-types = "=0.14.6"
 serde = { version = "=1.0.230", features = ["derive"] }
-tokio = { version = "=1.54.2", default-features = false, features = [
+tokio = { version = "=1.55.0", default-features = false, features = [
     "fs",
     "macros",
     "rt",
@@ -25,7 +25,7 @@ tokio = { version = "=1.54.2", default-features = false, features = [
     "net",
     "signal",
 ] }
-tonic = { version = "=0.14.10" }
+tonic = { version = "=0.14.11" }
 
 [profile.release]
 debug = "line-tables-only"

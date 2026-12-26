@@ -1,4 +1,4 @@
-FROM registry.access.redhat.com/ubi8/ubi@sha256:ae2f068806b0ab2f73dca1b94802d39287bb6d0a77b5972ec48a97c34a52ad9b AS builder
+FROM registry.access.redhat.com/ubi8/ubi@sha256:4d3ec8c2caa9f3ae0fb31926c6d8791158ffb2ff80adb953ab558d6e1405bf0d AS builder
 
 ARG FACT_TAG
 RUN echo "Checking required FACT_TAG"; [[ "${FACT_TAG}" != "" ]]
@@ -33,7 +33,7 @@ COPY . .
 
 RUN cargo build --release
 
-FROM registry.access.redhat.com/ubi8/ubi-minimal@sha256:64314574ef27a82547752fb0a2a3512658eb4ead9a7367368b2be4432f771097
+FROM registry.access.redhat.com/ubi8/ubi-minimal@sha256:3adf3f3aa98223b24cb6ace8095c592d8dd1c6fccb3032727935c8528317df4d
 
 ARG FACT_TAG
 
