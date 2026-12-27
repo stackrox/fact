@@ -156,4 +156,45 @@ __always_inline static struct metrics_t* get_metrics() {
 
 uint64_t host_mount_ns;
 
+#ifdef FACT_USER_CORRELATION
+
+#define IDENTITY_BUF_SIZE 512
+
+struct identity_scan_t {
+  unsigned long env_start;
+  unsigned long env_end;
+  bool found_username;
+  bool found_uid;
+  uint32_t off;
+  uint8_t in_truncation;
+  char buf[IDENTITY_BUF_SIZE];
+};
+
+struct {
+  __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
+  __type(key, __u32);
+  __type(value, struct identity_scan_t);
+  __uint(max_entries, 1);
+} identity_scan SEC(".maps");
+
+__always_inline static struct identity_scan_t* get_identity_scan() {
+  unsigned int zero = 0;
+  return bpf_map_lookup_elem(&identity_scan, &zero);
+}
+
+struct task_identity_value_t {
+  identity_t identity;
+  uint64_t creator_cgroup;
+  bool creator_is_newcomer;
+};
+
+struct {
+  __uint(type, BPF_MAP_TYPE_TASK_STORAGE);
+  __type(key, __u32);
+  __type(value, struct task_identity_value_t);
+  __uint(max_entries, 0);
+  __uint(map_flags, BPF_F_NO_PREALLOC);
+} task_identity SEC(".maps");
+#endif
+
 // clang-format on

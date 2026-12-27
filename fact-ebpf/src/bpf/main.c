@@ -4,6 +4,7 @@
 
 #include "file.h"
 #include "types.h"
+#include "identity.h"
 #include "inode.h"
 #include "maps.h"
 #include "events.h"
@@ -35,9 +36,9 @@ char _license[] SEC("license") = "Dual MIT/GPL";
 #define __CAT(t, a) t a
 #define __ARG(t, a) a
 
-#define FACT_BPF_PROG(hook, n, args...)                             \
+#define FACT_PROG(sec, hook, n, args...)                            \
   static __always_inline int _handle_##hook(__MAP(n, __CAT, args)); \
-  SEC("lsm/" STRINGIFY(hook))                                       \
+  SEC(sec "/" STRINGIFY(hook))                                      \
   int BPF_PROG(trace_##hook, __MAP(n, __CAT, args)) {               \
     if (bpf_ksym_exists(bpf_preempt_disable)) {                     \
       bpf_preempt_disable();                                        \
@@ -51,12 +52,38 @@ char _license[] SEC("license") = "Dual MIT/GPL";
   }                                                                 \
   static __always_inline int _handle_##hook(__MAP(n, __CAT, args))
 
+#define FACT_BPF_PROG(hook, n, args...) FACT_PROG("lsm", hook, n, args)
+#define FACT_TP_BPF_PROG(hook, n, args...) FACT_PROG("tp_btf", hook, n, args)
+
 #define FACT_BPF_PROG1(hook, args...) FACT_BPF_PROG(hook, 1, args)
 #define FACT_BPF_PROG2(hook, args...) FACT_BPF_PROG(hook, 2, args)
 #define FACT_BPF_PROG3(hook, args...) FACT_BPF_PROG(hook, 3, args)
 #define FACT_BPF_PROG4(hook, args...) FACT_BPF_PROG(hook, 4, args)
 #define FACT_BPF_PROG5(hook, args...) FACT_BPF_PROG(hook, 5, args)
 #define FACT_BPF_PROG6(hook, args...) FACT_BPF_PROG(hook, 6, args)
+
+#define FACT_TP_BPF_PROG0(hook)                    \
+  static __always_inline int _handle_##hook(void); \
+  SEC("tp_btf/" STRINGIFY(hook))                   \
+  int BPF_PROG(trace_##hook) {                     \
+    if (bpf_ksym_exists(bpf_preempt_disable)) {    \
+      bpf_preempt_disable();                       \
+    }                                              \
+    int res = _handle_##hook();                    \
+                                                   \
+    if (bpf_ksym_exists(bpf_preempt_enable)) {     \
+      bpf_preempt_enable();                        \
+    }                                              \
+    return res;                                    \
+  }                                                \
+  static __always_inline int _handle_##hook(void)
+
+#define FACT_TP_BPF_PROG1(hook, args...) FACT_TP_BPF_PROG(hook, 1, args)
+#define FACT_TP_BPF_PROG2(hook, args...) FACT_TP_BPF_PROG(hook, 2, args)
+#define FACT_TP_BPF_PROG3(hook, args...) FACT_TP_BPF_PROG(hook, 3, args)
+#define FACT_TP_BPF_PROG4(hook, args...) FACT_TP_BPF_PROG(hook, 4, args)
+#define FACT_TP_BPF_PROG5(hook, args...) FACT_TP_BPF_PROG(hook, 5, args)
+#define FACT_TP_BPF_PROG6(hook, args...) FACT_TP_BPF_PROG(hook, 6, args)
 
 FACT_BPF_PROG1(file_open, struct file*, file) {
   struct metrics_t* m = get_metrics();
@@ -713,3 +740,106 @@ error:
   m->path_symlink.error++;
   return 0;
 }
+
+#ifdef FACT_USER_CORRELATION
+// Identity capture at exec. sched_process_exec fires after the exec has
+// completed: current is the thread-group leader and current->mm holds
+// the final env_start/env_end bounds. Task storage survives exec, so an
+// environment without the identity variables leaves any existing identity
+// in place and env-stripping wrappers keep the tree colour.
+FACT_TP_BPF_PROG0(sched_process_exec) {
+  struct metrics_t* all_metrics = get_metrics();
+  if (all_metrics == NULL) {
+    return 0;
+  }
+  struct metrics_by_hook_t* metrics = &all_metrics->identity;
+
+  metrics->total++;
+
+  struct task_struct* task = bpf_get_current_task_btf();
+  struct task_identity_value_t* id_value = bpf_task_storage_get(&task_identity, task, 0, 0);
+
+  if (id_value == NULL) {
+    metrics->error++;
+    return 0;
+  }
+
+  if (!identity_needs_scan(task, id_value)) {
+    metrics->ignored++;
+    return 0;
+  }
+
+  if (!identity_scan_env(&id_value->identity, metrics)) {
+    identity_clear(&id_value->identity);
+    return 0;
+  }
+
+  metrics->added++;
+  id_value->creator_is_newcomer = 0;
+  return 0;
+}
+
+__always_inline static struct task_struct* safe_acquire_leader(struct task_struct* task) {
+  bool have_rcu = bpf_ksym_exists(bpf_rcu_read_lock);
+  if (have_rcu) {
+    bpf_rcu_read_lock();
+  }
+  struct task_struct* leader = bpf_task_acquire(task->group_leader);
+  if (have_rcu) {
+    bpf_rcu_read_unlock();
+  }
+  return leader;
+}
+
+// Identity propagation at fork. The tracepoint fires at the end of
+// copy_process, with the child's storage freshly cleared and
+// group_leader assigned. A CLONE_THREAD child initially shares the
+// parent leader's storage, but if that thread later execs it is
+// promoted to leader and the old leader's storage is released without
+// transfer, so we also copy identity to threads that may become leaders;
+// unseeded trees keep no storage at all.
+FACT_TP_BPF_PROG2(sched_process_fork, struct task_struct*, parent, struct task_struct*, child) {
+  struct metrics_t* all_metrics = get_metrics();
+  if (all_metrics == NULL) {
+    return 0;
+  }
+  struct metrics_by_hook_t* metrics = &all_metrics->identity_fork;
+
+  metrics->total++;
+  // Validate child has a group leader — ensures the task is a valid fork target.
+  struct task_struct* child_leader = safe_acquire_leader(child);
+  if (child_leader == NULL) {
+    metrics->error++;
+    return 0;
+  }
+  bpf_task_release(child_leader);
+
+  // Record creator cgroup even for unseeded trees so a later reparent
+  // to a reaper cannot fake an entry.
+  identity_record_creator(child, parent, metrics);
+
+  struct task_struct* parent_leader = safe_acquire_leader(parent);
+  if (parent_leader == NULL) {
+    metrics->error++;
+    return 0;
+  }
+  struct task_identity_value_t* parent_storage = bpf_task_storage_get(&task_identity, parent_leader, 0, 0);
+  if (parent_storage == NULL) {
+    bpf_task_release(parent_leader);
+    metrics->ignored++;
+    return 0;
+  }
+  bpf_task_release(parent_leader);
+
+  struct task_identity_value_t* child_storage =
+      bpf_task_storage_get(&task_identity, child, 0, BPF_LOCAL_STORAGE_GET_F_CREATE);
+  if (child_storage == NULL) {
+    metrics->error++;
+    return 0;
+  }
+
+  __builtin_memcpy(&child_storage->identity, &parent_storage->identity, sizeof(identity_t));
+  metrics->added++;
+  return 0;
+}
+#endif

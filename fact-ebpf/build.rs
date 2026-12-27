@@ -28,8 +28,11 @@ fn compile_bpf(out_dir: &Path) -> anyhow::Result<()> {
             Err(os_string) => anyhow::bail!("Failed to convert path to string {:?}", os_string),
         };
 
-        match Command::new("clang")
-            .args(base_args)
+        let mut cmd = Command::new("clang");
+        cmd.args(base_args);
+        #[cfg(feature = "user-correlation")]
+        cmd.arg("-DFACT_USER_CORRELATION");
+        match cmd
             .arg(format!("src/bpf/{name}.c"))
             .args(["-o", &obj])
             .status()
@@ -46,16 +49,17 @@ fn compile_bpf(out_dir: &Path) -> anyhow::Result<()> {
 }
 
 fn generate_bindings(out_dir: &Path) -> anyhow::Result<()> {
-    let bindings = bindgen::Builder::default()
+    let builder = bindgen::Builder::default()
         .header("src/bpf/types.h")
         .derive_default(true)
         .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()))
         .default_enum_style(bindgen::EnumVariation::NewType {
             is_bitfield: false,
             is_global: false,
-        })
-        .generate()
-        .context("Failed to generate bindings")?;
+        });
+    #[cfg(feature = "user-correlation")]
+    let builder = builder.clang_arg("-DFACT_USER_CORRELATION");
+    let bindings = builder.generate().context("Failed to generate bindings")?;
     bindings
         .write_to_file(out_dir.join("bindings.rs"))
         .context("Failed to write bindings")
