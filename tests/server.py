@@ -261,6 +261,7 @@ class GrpcServer(
         field = getattr(msg, oneof)
 
         proc = msg.process
+        k8s_uid = proc.k8s_info.uid if proc.HasField('k8s_info') else None
         process = Process(
             pid=proc.pid,
             uid=proc.uid,
@@ -270,6 +271,8 @@ class GrpcServer(
             name=proc.name,
             container_id=proc.container_id,
             loginuid=proc.login_uid,
+            username=proc.username if proc.username else None,
+            k8s_uid=k8s_uid,
         )
 
         if event_type != EventType.RENAME:
@@ -415,6 +418,10 @@ class OtlpServer(EventServer):
             else str(args_list)
         )
 
+        k8s_uid = proc_data.get('k8s_uid')
+        # Normalise empty identity to None.
+        if not k8s_uid:
+            k8s_uid = None
         process = Process(
             pid=proc_data.get('pid', 0),
             uid=proc_data.get('uid', 0),
@@ -424,6 +431,8 @@ class OtlpServer(EventServer):
             name=proc_data.get('comm', ''),
             container_id=proc_data.get('container_id', ''),
             loginuid=proc_data.get('login_uid', 0),
+            username=proc_data.get('username'),
+            k8s_uid=k8s_uid,
         )
 
         kwargs: dict[str, Any] = {
